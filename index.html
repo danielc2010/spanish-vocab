@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>스페인어 단어장</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;900&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <!-- data-ko / data-en: 화면 언어에 따라 app.js가 글자를 바꿉니다 -->
+  <header class="top">
+    <div class="top-in">
+      <div class="brand">
+        <span class="logo" aria-hidden="true">ñ</span>
+        <span class="brand-name" data-ko="스페인어 단어장" data-en="Spanish Vocab">스페인어 단어장</span>
+      </div>
+      <div class="top-right">
+        <label class="sel-wrap">
+          <span class="sr" data-ko="단어장 선택" data-en="Choose a set">단어장 선택</span>
+          <select id="setSel"></select>
+        </label>
+        <span class="today" id="today">오늘 0문제</span>
+        <div class="lang" role="group" aria-label="화면 언어 / Language">
+          <button type="button" data-act="lang" data-v="ko" lang="ko">한국어</button>
+          <button type="button" data-act="lang" data-v="en" lang="en">English</button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <nav class="tabs" aria-label="메뉴" data-ko-label="메뉴" data-en-label="Menu">
+    <div class="tabs-in">
+      <button type="button" data-act="tab" data-tab="sets" data-ko="단어장" data-en="Sets">단어장</button>
+      <button type="button" data-act="tab" data-tab="import" data-ko="가져오기 · 내보내기" data-en="Import · Export">가져오기 · 내보내기</button>
+      <button type="button" data-act="tab" data-tab="flash" data-ko="플래시카드" data-en="Flashcards">플래시카드</button>
+      <button type="button" data-act="tab" data-tab="choice" data-ko="객관식" data-en="Multiple choice">객관식</button>
+      <button type="button" data-act="tab" data-tab="type" data-ko="직접 입력" data-en="Type it">직접 입력</button>
+      <button type="button" data-act="tab" data-tab="review" data-ko="오답 복습" data-en="Review mistakes">오답 복습</button>
+    </div>
+  </nav>
+
+  <main id="main"></main>
+
+  <dialog id="dlg">
+    <form method="dialog">
+      <h3 id="dlgTitle"></h3>
+      <p id="dlgMsg"></p>
+      <input id="dlgInput" type="text" autocomplete="off">
+      <div class="row end">
+        <button value="cancel" type="submit" data-ko="취소" data-en="Cancel">취소</button>
+        <button value="ok" type="submit" id="dlgOk" class="primary" data-ko="확인" data-en="OK">확인</button>
+      </div>
+    </form>
+  </dialog>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,967 @@
+/* 스페인어 단어장 — 서버 없이 index.html만 열면 동작합니다. */
+(function () {
+  'use strict';
+
+  /* ================= 기본 도구 ================= */
+  const KEY = 'vocab-es-v1';
+  const $ = (s, r) => (r || document).querySelector(s);
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c =>
+    ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+  const today = () => {
+    const d = new Date();
+    return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+  };
+  const shuffle = a => {
+    for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
+    return a;
+  };
+  // 악센트(á, ñ, ü …)를 뗀 글자. ñ → n 도 포함
+  const strip = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').normalize('NFC');
+  const WORD_RE = /[A-Za-z\u00C0-\u024F]+/g; // 라틴 글자(악센트 포함)로 된 단어
+  const ACCENTS = ['á', 'é', 'í', 'ó', 'ú', 'ñ', 'ü', '¿', '¡'];
+
+  /* ================= 화면 언어 ================= */
+  // T('한국어', 'English') → 지금 설정된 언어의 문구
+  const T = (ko, en) => (db && db.settings.lang === 'en') ? en : ko;
+
+  /* ================= 샘플 데이터 (탭 구분) ================= */
+  const SAMPLE = [
+    'hola\t안녕하세요',
+    'gracias\t고맙습니다',
+    'por favor\t부탁합니다',
+    'agua\t물',
+    'casa\t집',
+    'libro\t책',
+    'perro\t개',
+    'gato\t고양이',
+    'comer\t먹다',
+    'amigo\t친구'
+  ].join('\n');
+
+  /* ================= 가져오기 파서 ================= */
+  // 한 줄 = 카드 하나, 줄마다 "첫 번째" 구분자에서만 나눔 (뜻 안의 쉼표는 그대로 유지)
+  // 오류 이유는 코드(nosep/noterm/nodef)로 저장하고, 보여줄 때 번역
+  function parse(text, sep) {
+    const rows = [], errs = [];
+    const lines = text.replace(/^\uFEFF/, '').split(/\r\n|\n|\r/);
+    lines.forEach((line, i) => {
+      if (!line.trim()) return;
+      const k = line.indexOf(sep);
+      if (k < 0) { errs.push({ n: i + 1, line, why: 'nosep' }); return; }
+      const term = line.slice(0, k).trim().normalize('NFC');
+      const def = line.slice(k + sep.length).trim().normalize('NFC');
+      if (!term) { errs.push({ n: i + 1, line, why: 'noterm' }); return; }
+      if (!def) { errs.push({ n: i + 1, line, why: 'nodef' }); return; }
+      rows.push({ term, def });
+    });
+    return { rows, errs };
+  }
+
+  /* ================= 저장 ================= */
+  const makeCard = (term, def) => ({ id: uid(), term, def, right: 0, wrong: 0, almost: 0, last: null });
+
+  function load() {
+    try {
+      const d = JSON.parse(localStorage.getItem(KEY));
+      if (d && Array.isArray(d.sets)) return d;
+    } catch (e) { /* 저장된 값이 없거나 깨짐 */ }
+    return null;
+  }
+  function fixUp(d) {
+    d.settings = Object.assign({ flashFront: 'term', autoFix: true, tab: 'sets', lang: 'ko' }, d.settings);
+    d.daily = d.daily || {};
+    return d;
+  }
+
+  let db = load();
+  if (!db) {
+    const r = parse(SAMPLE, '\t');
+    const s = { id: uid(), name: '샘플: 스페인어 기초 10', cards: r.rows.map(x => makeCard(x.term, x.def)), created: Date.now() };
+    db = { sets: [s], current: s.id, daily: {}, settings: {} };
+  }
+  fixUp(db);
+
+  let warnedStorage = false;
+  function save() {
+    try { localStorage.setItem(KEY, JSON.stringify(db)); }
+    catch (e) {
+      if (!warnedStorage) {
+        warnedStorage = true;
+        toast(T('저장하지 못했어요. 브라우저 저장 공간이나 개인정보 보호 모드를 확인해 주세요.',
+          "Couldn't save. Check your browser storage or private mode."));
+      }
+    }
+  }
+
+  const cur = () => db.sets.find(s => s.id === db.current) || db.sets[0] || null;
+  const mastered = c => c.right >= 2 && c.right > c.wrong;
+  const seen = c => c.right + c.wrong + c.almost > 0;
+
+  function record(card, result) {
+    card[result]++;
+    card.last = result;
+    const t = today();
+    db.daily[t] = (db.daily[t] || 0) + 1;
+    save();
+    renderHeader();
+  }
+
+  // 많이 틀린 단어일수록 자주 나오게 하는 가중치
+  function weight(c) {
+    if (!seen(c)) return 2;
+    return Math.max(1, 1 + c.wrong * 2 + c.almost - c.right);
+  }
+  function pick(pool, avoidId) {
+    const p = pool.length > 1 ? pool.filter(c => c.id !== avoidId) : pool;
+    const total = p.reduce((a, c) => a + weight(c), 0);
+    let r = Math.random() * total;
+    for (const c of p) { r -= weight(c); if (r < 0) return c; }
+    return p[p.length - 1];
+  }
+
+  /* ================= 악센트 사전 (자동 고침용) ================= */
+  const BUILTIN = ('año años mañana niño niña niños niñas señor señora señorita español española españoles ' +
+    'baño cumpleaños pequeño pequeña sueño otoño compañero compañera montaña enseñar diseño dueño extraño ' +
+    'también está están estás estáis sábado miércoles teléfono música médico médica película plátano lápiz ' +
+    'árbol fácil difícil útil azúcar café papá mamá sofá allá acá aquí allí así jamás además después detrás ' +
+    'según quizás adiós perdón canción lección habitación estación información nación región religión ' +
+    'televisión conversación corazón ratón jamón limón melón razón avión camión balón botón opinión pasión ' +
+    'inglés francés japonés alemán holandés portugués irlandés ' +
+    'qué cómo dónde cuándo cuánto cuánta cuántos cuántas quién quiénes cuál cuáles más aún ' +
+    'número página práctica rápido rápida último última público pública química matemáticas física ' +
+    'gramática simpático simpática antipático antipática fantástico fantástica clásico político económico ' +
+    'histórico típico típica océano pájaro sílaba lámpara cámara brújula ' +
+    'día días tío tía tíos río frío baúl maíz país países oído reír sonreír oír increíble ' +
+    'bebé menú champú jóvenes exámenes imágenes todavía policía economía alegría energía geografía ' +
+    'biología fotografía tecnología librería panadería cafetería frutería fútbol béisbol común ' +
+    'éxito último próximo próxima difíciles fáciles débil árabe cómodo cómoda pingüino vergüenza ' +
+    'cigüeña lingüística bilingüe').split(' ');
+  // 악센트 없이도 올바른 단어 (예: que/qué, esta/está) → 자동 고침 안 하고 "확인 필요"로만 표시
+  const AMBIG = ('el tu mi si mas se de te aun solo que como donde cuando cuanto cuanta cuantos cuantas ' +
+    'quien quienes cual cuales esta estas este ese esa papa mama practica publico numero ultimo ultima ' +
+    'publica rio animo continuo').split(' ');
+
+  let DICT = new Map();
+  let PLAIN = new Set();
+  function addWord(w) {
+    w = w.toLowerCase().normalize('NFC');
+    const k = strip(w);
+    if (k === w) { PLAIN.add(w); return; }
+    if (!DICT.has(k)) DICT.set(k, new Set());
+    DICT.get(k).add(w);
+  }
+  function buildDict() {
+    DICT = new Map();
+    PLAIN = new Set(AMBIG);
+    BUILTIN.forEach(addWord);
+    // 내 단어장의 단어도 사전에 넣음 (악센트 없이 들어 있는 단어는 올바른 단어로 취급)
+    db.sets.forEach(s => s.cards.forEach(c => (c.term.match(WORD_RE) || []).forEach(addWord)));
+  }
+  // 단어 하나 검사: null(문제 없음) / {type:'err'|'maybe', forms:[...]}
+  function check(word) {
+    const w = word.toLowerCase().normalize('NFC');
+    const k = strip(w);
+    const forms = DICT.get(k);
+    if (!forms || forms.has(w)) return null;
+    if (w === k && PLAIN.has(w)) {
+      // el/tu/mi/si 같은 짧은 단어는 너무 자주 나와서 표시하지 않음
+      return w.length > 2 ? { type: 'maybe', forms: [...forms] } : null;
+    }
+    return { type: 'err', forms: [...forms] };
+  }
+  function matchCase(src, f) {
+    if (src.length > 1 && src === src.toUpperCase()) return f.toUpperCase();
+    if (src[0] !== src[0].toLowerCase()) return f[0].toUpperCase() + f.slice(1);
+    return f;
+  }
+  buildDict();
+
+  /* ================= 채점 ================= */
+  const norm = s => s.normalize('NFC').toLowerCase()
+    .replace(/[¿¡?!.,;:"“”«»]/g, ' ').replace(/\s+/g, ' ').trim();
+  // "blanco/a", "azul/es", "marrón/ones" 처럼 / 뒤가 어미면 → blanco, blanca, blanco/a 모두 정답
+  const SUFFIX = /^(a|as|o|os|s|es|ones|ona|onas|ora|oras|ra|ras|na|nas)$/i;
+  const SUF_RE = /([A-Za-z\u00C0-\u024F]+)\s*\/\s*([A-Za-z\u00C0-\u024F]+)/;
+  function suffixForms(w, suf) {
+    const out = [w];
+    if (/^s/i.test(suf) || !/[aeiouáéíóú]$/i.test(w)) out.push(w + suf);  // rosa/s → rosas, azul/es → azules
+    if (/[aeiouáéíóú]$/i.test(w)) out.push(w.slice(0, -1) + suf);         // blanco/a → blanca
+    if (/[oó]n$/i.test(w) && /^o/i.test(suf)) out.push(w.slice(0, -2) + suf); // marrón/ones → marrones
+    return out;
+  }
+  function variants(term) {
+    const raw = [];
+    const add = t => raw.push(t, t.replace(/\([^)]*\)/g, ' '), t.replace(/[()]/g, ' '));
+    add(term);
+    const m = term.match(SUF_RE);
+    if (m && SUFFIX.test(m[2])) {
+      const pre = term.slice(0, m.index), post = term.slice(m.index + m[0].length);
+      suffixForms(m[1], m[2]).forEach(f => variants(pre + f + post).forEach(v => raw.push(v)));
+    } else if (term.includes('/')) {
+      term.split('/').forEach(p => { if (p.trim().length > 1) add(p); });  // tú / usted → 둘 다 정답
+    }
+    return [...new Set(raw.map(norm).filter(Boolean))];
+  }
+  function grade(input, term) {
+    const x = norm(input);
+    if (!x) return 'wrong';
+    const A = variants(term);
+    if (A.includes(x)) return 'right';
+    const sx = strip(x);
+    if (A.some(a => strip(a) === sx)) return 'almost';
+    return 'wrong';
+  }
+  // 악센트가 있는 글자에 표시
+  const markAccents = t => [...t].map(ch => (strip(ch) !== ch || ch === '¿' || ch === '¡') ? '<mark>' + esc(ch) + '</mark>' : esc(ch)).join('');
+
+  /* ================= 화면 상태 ================= */
+  const main = $('#main');
+  let tab = db.settings.tab;
+  let fc = null;      // 플래시카드
+  let cq = null;      // 객관식
+  const tq = { type: null, review: null }; // 직접 입력 / 오답 복습
+  let spell = null;   // 지금 화면의 입력창 도우미
+  let impDraft = { name: '', text: '', sep: 'tab', custom: '' };
+
+  function toast(msg) {
+    const t = $('#toast');
+    t.textContent = msg;
+    t.classList.add('show');
+    clearTimeout(toast.timer);
+    toast.timer = setTimeout(() => t.classList.remove('show'), 2600);
+  }
+
+  // index.html의 고정 글자(data-ko / data-en)를 지금 언어로
+  function applyStatic() {
+    const en = db.settings.lang === 'en';
+    document.documentElement.lang = en ? 'en' : 'ko';
+    document.title = en ? 'Spanish Vocab' : '스페인어 단어장';
+    document.querySelectorAll('[data-ko]').forEach(el => { el.textContent = en ? el.dataset.en : el.dataset.ko; });
+    document.querySelectorAll('[data-ko-label]').forEach(el => el.setAttribute('aria-label', en ? el.dataset.enLabel : el.dataset.koLabel));
+    document.querySelectorAll('[data-act="lang"]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === db.settings.lang)));
+  }
+
+  function renderHeader() {
+    const sel = $('#setSel');
+    sel.innerHTML = db.sets.length
+      ? db.sets.map(s => `<option value="${esc(s.id)}"${s.id === (cur() || {}).id ? ' selected' : ''}>${esc(s.name)} (${s.cards.length})</option>`).join('')
+      : `<option value="">${T('단어장 없음', 'No sets')}</option>`;
+    sel.disabled = !db.sets.length;
+    const n = db.daily[today()] || 0;
+    $('#today').textContent = T('오늘 ' + n + '문제', 'Today: ' + n);
+    document.querySelectorAll('.tabs button').forEach(b => {
+      if (b.dataset.tab === tab) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
+    });
+  }
+
+  function render() {
+    applyStatic();
+    renderHeader();
+    spell = null;
+    const s = cur();
+    let html = '';
+    if (tab === 'sets') html = viewSets();
+    else if (tab === 'import') html = viewImport();
+    else if (!s) html = noSet();
+    else if (!s.cards.length) html = `<section class="panel empty"><p>${T('이 단어장에는 카드가 없어요.', 'This set has no cards.')}</p></section>`;
+    else if (tab === 'flash') html = viewFlash(s);
+    else if (tab === 'choice') html = viewChoice(s);
+    else html = viewType(s, tab);
+    main.innerHTML = html;
+    if (tab === 'import') { updatePreview(); }
+    if ((tab === 'type' || tab === 'review') && s && s.cards.length) bindType(s, tab);
+  }
+
+  const noSet = () => `<section class="panel empty"><p>${T('아직 단어장이 없어요.', "You don't have any sets yet.")}</p>
+    <button type="button" class="primary" data-act="tab" data-tab="import">${T('단어 가져오기', 'Import words')}</button></section>`;
+
+  function statusOf(c) {
+    if (mastered(c)) return `<span class="st done">${T('익힘', 'Learned')}</span>`;
+    if (seen(c)) return `<span class="st learn">${T('학습 중', 'Learning')}</span>`;
+    return `<span class="st new">${T('새 단어', 'New')}</span>`;
+  }
+
+  /* ---------- 단어장 ---------- */
+  function viewSets() {
+    const s = cur();
+    const list = db.sets.length ? `<ul class="setlist">${db.sets.map(set => {
+      const n = set.cards.length, m = set.cards.filter(mastered).length;
+      const p = n ? Math.round(m / n * 100) : 0;
+      const on = s && set.id === s.id;
+      return `<li class="setitem${on ? ' on' : ''}">
+        <button type="button" class="setname" data-act="select" data-id="${esc(set.id)}">${esc(set.name)}${on ? `<span class="badge-on">${T('선택됨', 'Selected')}</span>` : ''}</button>
+        <div class="mini">${T(`${n}단어 · 익힘 ${m}/${n} (${p}%)`, `${n} words · learned ${m}/${n} (${p}%)`)}</div>
+        <div class="prog" aria-hidden="true"><i style="width:${p}%"></i></div>
+        <div class="acts">
+          ${on ? '' : `<button type="button" data-act="select" data-id="${esc(set.id)}">${T('선택', 'Select')}</button>`}
+          <button type="button" data-act="rename" data-id="${esc(set.id)}">${T('이름 변경', 'Rename')}</button>
+          <button type="button" class="bad" data-act="del" data-id="${esc(set.id)}">${T('삭제', 'Delete')}</button>
+        </div></li>`;
+    }).join('')}</ul>` : `<p class="muted">${T('아직 단어장이 없어요.', "You don't have any sets yet.")}</p>`;
+
+    let detail = '';
+    if (s) {
+      const rows = s.cards.slice().sort((a, b) => (b.wrong + b.almost - b.right) - (a.wrong + a.almost - a.right));
+      detail = `<section class="panel">
+        <div class="row between"><h2><button type="button" class="titlebtn" data-act="inlineRename" data-id="${esc(s.id)}" title="${T('눌러서 이름 바꾸기', 'Click to rename')}">${esc(s.name)}<span class="pen">${T('이름 수정', 'Edit name')}</span></button></h2>
+          <button type="button" class="link" data-act="reset" data-id="${esc(s.id)}">${T('학습 기록 초기화', 'Reset progress')}</button></div>
+        <p class="hint">${T('많이 틀린 단어가 위에 있어요. 퀴즈에도 더 자주 나와요.', 'Words you miss most are at the top. They also come up more often in quizzes.')}</p>
+        <div class="scroll"><table>
+          <thead><tr><th>${T('단어', 'Term')}</th><th>${T('뜻', 'Meaning')}</th><th>${T('맞음', 'Right')}</th><th>${T('틀림', 'Wrong')}</th><th class="hide-sm">${T('거의', 'Almost')}</th><th>${T('상태', 'Status')}</th></tr></thead>
+          <tbody>${rows.map(c => `<tr><td lang="es"><b>${esc(c.term)}</b></td><td>${esc(c.def)}</td>
+            <td class="num">${c.right}</td><td class="num">${c.wrong}</td><td class="num hide-sm">${c.almost}</td><td>${statusOf(c)}</td></tr>`).join('')}</tbody>
+        </table></div></section>`;
+    }
+    return `<section class="panel">
+      <div class="row between"><h2>${T('내 단어장', 'My sets')}</h2>
+        <button type="button" class="primary" data-act="tab" data-tab="import">${T('+ 새 단어장 가져오기', '+ Import a new set')}</button></div>
+      ${list}</section>${detail}`;
+  }
+
+  /* ---------- 가져오기 · 내보내기 ---------- */
+  function sepValue() {
+    if (impDraft.sep === 'tab') return '\t';
+    if (impDraft.sep === 'comma') return ',';
+    return impDraft.custom.replace(/\\t/g, '\t');
+  }
+  function sepName() {
+    return impDraft.sep === 'tab' ? T('탭', 'Tab') : impDraft.sep === 'comma' ? T('쉼표', 'Comma') : T(`구분자 "${impDraft.custom}"`, `Separator "${impDraft.custom}"`);
+  }
+  function whyText(code) {
+    if (code === 'nosep') return T(sepName() + ' 없음', 'no ' + sepName().toLowerCase());
+    if (code === 'noterm') return T('단어가 비어 있음', 'term is empty');
+    return T('뜻이 비어 있음', 'meaning is empty');
+  }
+  const exportText = s => s.cards.map(c => c.term + '\t' + c.def).join('\n');
+
+  function viewImport() {
+    const d = impDraft, s = cur();
+    const chip = (v, label) => `<label class="chip"><input type="radio" name="sep" value="${v}"${d.sep === v ? ' checked' : ''}> ${label}</label>`;
+    const exp = s ? `<section class="panel">
+        <h2>${T('내보내기', 'Export')}: ${esc(s.name)}</h2>
+        <p class="hint">${T('가져오기와 같은 형식이에요 (단어 탭 뜻, 한 줄에 한 카드). Quizlet이나 Blooket에 그대로 붙여넣을 수 있어요.',
+          'Same format as import (term, Tab, meaning; one card per line). You can paste it straight into Quizlet or Blooket.')}</p>
+        <textarea id="expText" rows="6" readonly>${esc(exportText(s))}</textarea>
+        <div class="row" style="margin-top:10px">
+          <button type="button" data-act="copy">${T('복사', 'Copy')}</button>
+          <button type="button" data-act="download">${T('.txt 다운로드', 'Download .txt')}</button>
+        </div></section>` : '';
+    return `<section class="panel">
+        <h2>${T('단어 가져오기', 'Import words')}</h2>
+        <p class="hint">${T('Quizlet 세트에서 <b>⋯ → 내보내기</b>를 누르고 텍스트를 복사해 붙여넣으세요. 단어와 뜻 사이는 탭, 카드 사이는 줄바꿈이에요.',
+          'In your Quizlet set, choose <b>⋯ → Export</b>, copy the text and paste it here. Tab between term and meaning, new line between cards.')}</p>
+        <div class="field"><label for="impName">${T('단어장 이름', 'Set name')}</label>
+          <input type="text" id="impName" placeholder="${T('예: 스페인어 3과', 'e.g. Spanish unit 3')}" value="${esc(d.name)}"></div>
+        <fieldset class="seps"><legend>${T('단어와 뜻 사이 구분자', 'Between term and meaning')}</legend>
+          ${chip('tab', T('탭 (기본)', 'Tab (default)'))}${chip('comma', T('쉼표', 'Comma'))}${chip('custom', T('직접 입력', 'Custom'))}
+          <input type="text" id="impCustom" placeholder="${T('예: - 또는 ;', 'e.g. - or ;')}" value="${esc(d.custom)}" aria-label="${T('직접 입력할 구분자', 'Custom separator')}"${d.sep === 'custom' ? '' : ' hidden'}>
+        </fieldset>
+        <div class="field"><label for="impText">${T('단어 붙여넣기', 'Paste your words')}</label>
+          <textarea id="impText" rows="10" spellcheck="false" placeholder="hola&#9;안녕하세요&#10;gracias&#9;고맙습니다">${esc(d.text)}</textarea></div>
+        <div class="row between">
+          <label class="filebtn">${T('.txt 파일 열기', 'Open .txt file')}<input type="file" id="impFile" accept=".txt,text/plain"></label>
+          <button type="button" class="primary" id="impBtn" data-act="import" disabled>${T('가져오기', 'Import')}</button>
+        </div>
+        <div id="impPreview" style="margin-top:16px"></div>
+      </section>${exp}`;
+  }
+
+  function updatePreview() {
+    const box = $('#impPreview'), btn = $('#impBtn');
+    if (!box) return;
+    const sep = sepValue();
+    const base = T('가져오기', 'Import');
+    if (!sep) { box.innerHTML = `<p class="errc">${T('구분자를 입력해 주세요.', 'Enter a separator.')}</p>`; btn.disabled = true; btn.textContent = base; return; }
+    if (!impDraft.text.trim()) { box.innerHTML = `<p class="hint">${T('붙여넣으면 여기에 미리보기가 나와요.', 'A preview shows up here once you paste.')}</p>`; btn.disabled = true; btn.textContent = base; return; }
+    const r = parse(impDraft.text, sep);
+    const show = s => esc(s.length > 60 ? s.slice(0, 60) + '…' : s).replace(/\t/g, '<b class="errc">⇥</b>');
+    const nR = r.rows.length, nE = r.errs.length;
+    let html = `<p><span class="okline">${T(`카드 ${nR}개를 찾았어요`, `Found ${nR} cards`)}</span>${nE ? ` · <b class="errc">${T(`잘못된 줄 ${nE}개 (가져오지 않아요)`, `${nE} bad lines (skipped)`)}</b>` : ''}</p>`;
+    if (nE) {
+      html += `<ul class="errs">${r.errs.slice(0, 20).map(e => `<li><b>${T(`${e.n}번째 줄`, `Line ${e.n}`)}</b> · ${esc(whyText(e.why))}: <code>${show(e.line)}</code></li>`).join('')}${nE > 20 ? `<li>${T(`외 ${nE - 20}줄`, `and ${nE - 20} more`)}</li>` : ''}</ul>`;
+      if (impDraft.sep === 'tab' && nE >= nR) {
+        const t = impDraft.text;
+        const hint = t.includes(',') ? T('쉼표로 나뉜 것 같아요. 구분자를 "쉼표"로 바꿔 보세요.', 'Looks comma-separated. Try the "Comma" separator.')
+          : / - /.test(t) ? T('" - "로 나뉜 것 같아요. "직접 입력"에 - 를 넣어 보세요.', 'Looks separated by " - ". Choose "Custom" and type - .')
+          : T('복사하는 중에 탭이 공백으로 바뀌었을 수 있어요. Quizlet 내보내기 화면에서 다시 복사해 보세요.',
+            'Tabs may have turned into spaces while copying. Try copying again from Quizlet\'s export screen.');
+        html += `<p class="tip">${hint}</p>`;
+      }
+    }
+    if (nR) {
+      html += `<div class="scroll"><table><thead><tr><th>#</th><th>${T('단어', 'Term')}</th><th>${T('뜻', 'Meaning')}</th></tr></thead><tbody>${r.rows.slice(0, 50).map((x, i) =>
+        `<tr><td class="num">${i + 1}</td><td lang="es"><b>${esc(x.term)}</b></td><td>${esc(x.def)}</td></tr>`).join('')}</tbody></table></div>
+        ${nR > 50 ? `<p class="hint">${T(`외 ${nR - 50}개`, `and ${nR - 50} more`)}</p>` : ''}`;
+    }
+    box.innerHTML = html;
+    btn.disabled = !nR;
+    btn.textContent = nR ? T(`가져오기 (${nR}개)`, `Import (${nR})`) : base;
+  }
+
+  function doImport() {
+    const sep = sepValue();
+    if (!sep) return;
+    const r = parse(impDraft.text, sep);
+    if (!r.rows.length) return;
+    const name = impDraft.name.trim() || (T('새 단어장 ', 'New set ') + today());
+    const s = { id: uid(), name, cards: r.rows.map(x => makeCard(x.term, x.def)), created: Date.now() };
+    db.sets.push(s);
+    db.current = s.id;
+    buildDict();
+    impDraft = { name: '', text: '', sep: impDraft.sep, custom: impDraft.custom };
+    tab = 'sets'; db.settings.tab = tab;
+    save();
+    render();
+    const nR = r.rows.length, nE = r.errs.length;
+    toast(T(`'${name}' 단어장을 만들었어요 (${nR}개${nE ? `, 잘못된 줄 ${nE}개 제외` : ''})`,
+      `Created '${name}' (${nR} cards${nE ? `, ${nE} bad lines skipped` : ''})`));
+  }
+
+  function copyText(text) {
+    const fallback = () => {
+      const ta = $('#expText');
+      if (ta) { ta.focus(); ta.select(); }
+      let ok = false;
+      try { ok = document.execCommand('copy'); } catch (e) { ok = false; }
+      toast(ok ? T('복사했어요', 'Copied') : T('복사하지 못했어요. 글상자를 선택해서 직접 복사해 주세요.', "Couldn't copy. Select the text box and copy it yourself."));
+    };
+    if (navigator.clipboard && window.isSecureContext) {
+      navigator.clipboard.writeText(text).then(() => toast(T('복사했어요', 'Copied')), fallback);
+    } else fallback();
+  }
+  function download(s) {
+    const blob = new Blob([exportText(s)], { type: 'text/plain;charset=utf-8' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = (s.name.replace(/[\\/:*?"<>|]/g, '_').trim() || 'vocab') + '.txt';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  }
+
+  /* ---------- 플래시카드 ---------- */
+  function fcCard(s) { return s.cards.find(c => c.id === fc.order[fc.i]); }
+  function viewFlash(s) {
+    if (!fc || fc.setId !== s.id || fc.order.length !== s.cards.length || !fc.order.every(id => s.cards.some(c => c.id === id))) {
+      fc = { setId: s.id, order: s.cards.map(c => c.id), i: 0, flipped: false };
+    }
+    const c = fcCard(s);
+    const termFront = db.settings.flashFront === 'term';
+    const F = termFront ? c.term : c.def, B = termFront ? c.def : c.term;
+    const last = c.last === 'right' ? T('지난번: 알아요', 'Last time: knew it') : c.last ? T('지난번: 몰라요', "Last time: didn't know") : '';
+    const m = s.cards.filter(mastered).length;
+    const es = T('스페인어', 'Spanish'), mean = T('뜻', 'Meaning');
+    return `<section class="panel">
+      <div class="toolbar">
+        <div class="seg" role="group" aria-label="${T('앞면', 'Front side')}">
+          <button type="button" data-act="fcfront" data-v="term" aria-pressed="${termFront}">${T('앞면 스페인어', 'Spanish first')}</button>
+          <button type="button" data-act="fcfront" data-v="def" aria-pressed="${!termFront}">${T('앞면 뜻', 'Meaning first')}</button>
+        </div>
+        <button type="button" data-act="fcshuffle">${T('섞기', 'Shuffle')}</button>
+        <span class="count">${fc.i + 1} / ${s.cards.length} · ${T('익힘', 'learned')} ${m}</span>
+      </div>
+      <button type="button" class="flip${fc.flipped ? ' flipped' : ''}" id="fcCard" data-act="flip" aria-label="${T('카드 뒤집기', 'Flip card')}">
+        <span class="inner">
+          <span class="face front"><span class="lastmark">${last}</span><small>${termFront ? es : mean}</small><b${termFront ? ' lang="es"' : ''}>${esc(F)}</b><small>${T('눌러서 뒤집기', 'Tap to flip')}</small></span>
+          <span class="face back"><small>${termFront ? mean : es}</small><b${termFront ? '' : ' lang="es"'}>${esc(B)}</b></span>
+        </span>
+      </button>
+      <div class="row center fc-acts">
+        <button type="button" data-act="fcprev">${T('이전', 'Back')}</button>
+        <button type="button" class="bad" data-act="fcno">${T('몰라요', "Didn't know")}</button>
+        <button type="button" class="good" data-act="fcyes">${T('알아요', 'Knew it')}</button>
+        <button type="button" data-act="fcnext">${T('다음', 'Next')}</button>
+      </div>
+      <p class="hint hide-sm" style="text-align:center;margin-top:12px">${T('스페이스: 뒤집기 · ← →: 이전/다음 · 1: 몰라요 · 2: 알아요',
+        "Space: flip · ← →: back/next · 1: didn't know · 2: knew it")}</p>
+    </section>`;
+  }
+  function flip() {
+    if (!fc) return;
+    fc.flipped = !fc.flipped;
+    const el = $('#fcCard');
+    if (el) el.classList.toggle('flipped', fc.flipped);
+  }
+  function fcMove(d) {
+    const s = cur();
+    if (!fc || !s) return;
+    const n = fc.order.length;
+    const ni = fc.i + d;
+    if (ni >= n) toast(T('한 바퀴 끝! 처음 카드로 돌아갔어요', 'Round done! Back to the first card'));
+    fc.i = (ni + n) % n;
+    fc.flipped = false;
+    render();
+  }
+  function fcMark(r) {
+    const s = cur();
+    if (!fc || !s) return;
+    record(fcCard(s), r);
+    fcMove(1);
+  }
+
+  /* ---------- 객관식 ---------- */
+  function newChoice(s) {
+    const defs = [...new Set(s.cards.map(c => c.def))];
+    if (defs.length < 4) { cq = { setId: s.id, none: true }; return; }
+    const card = pick(s.cards, cq && cq.cardId);
+    const others = shuffle(defs.filter(d => d !== card.def)).slice(0, 3);
+    cq = { setId: s.id, cardId: card.id, opts: shuffle([card.def, ...others]), picked: null };
+  }
+  function viewChoice(s) {
+    if (!cq || cq.setId !== s.id || cq.none || !s.cards.some(c => c.id === cq.cardId)) newChoice(s);
+    if (cq.none) return `<section class="panel empty"><p>${T('객관식은 서로 다른 뜻이 4개 이상 있어야 해요.', 'Multiple choice needs at least 4 different meanings.')}</p></section>`;
+    const card = s.cards.find(c => c.id === cq.cardId);
+    const done = cq.picked != null;
+    const ok = done && cq.opts[cq.picked] === card.def;
+    return `<section class="panel">
+      <div class="toolbar"><span class="qlabel">${T('이 단어의 뜻은?', 'What does this mean?')}</span><span class="count">${T('맞음', 'Right')} ${card.right} · ${T('틀림', 'Wrong')} ${card.wrong}</span></div>
+      <div class="prompt" lang="es">${esc(card.term)}</div>
+      <div class="opts">${cq.opts.map((o, i) => {
+        let cls = '';
+        if (done && o === card.def) cls = ' right';
+        else if (done && i === cq.picked) cls = ' wrong';
+        return `<button type="button" class="opt${cls}" data-act="pick" data-i="${i}"${done ? ' disabled' : ''}><span class="num">${i + 1}</span><span>${esc(o)}</span></button>`;
+      }).join('')}</div>
+      ${done ? `<div class="fb ${ok ? 'right' : 'wrong'}"><h3>${ok ? T('정답!', 'Correct!') : T('오답', 'Wrong')}</h3>
+        ${ok ? '' : `<p><span lang="es">${esc(card.term)}</span> = <b>${esc(card.def)}</b></p>`}</div>
+        <div class="row end" style="margin-top:12px"><button type="button" class="primary" id="nextBtn" data-act="cnext">${T('다음 문제', 'Next question')}</button></div>`
+        : `<p class="hint" style="margin-top:12px">${T('숫자 키 1~4로도 고를 수 있어요.', 'You can also press 1–4.')}</p>`}
+    </section>`;
+  }
+  function choosePick(i) {
+    const s = cur();
+    if (!cq || cq.none || cq.picked != null || !s) return;
+    const card = s.cards.find(c => c.id === cq.cardId);
+    cq.picked = i;
+    record(card, cq.opts[i] === card.def ? 'right' : 'wrong');
+    render();
+    const nb = $('#nextBtn'); if (nb) nb.focus();
+  }
+
+  /* ---------- 직접 입력 / 오답 복습 ---------- */
+  const poolFor = (s, mode) => mode === 'review' ? s.cards.filter(c => c.last === 'wrong' || c.last === 'almost') : s.cards;
+
+  function newType(s, mode) {
+    const pool = poolFor(s, mode);
+    const prev = tq[mode];
+    if (!pool.length) { tq[mode] = { setId: s.id, empty: true }; return; }
+    const card = pick(pool, prev && prev.cardId);
+    tq[mode] = { setId: s.id, cardId: card.id, input: '', result: null, fixes: [], ignored: [] };
+  }
+
+  function viewType(s, mode) {
+    let t = tq[mode];
+    if (!t || t.setId !== s.id || (t.empty && poolFor(s, mode).length) || (!t.empty && !s.cards.some(c => c.id === t.cardId))) {
+      newType(s, mode); t = tq[mode];
+    }
+    if (t.empty) {
+      return `<section class="panel empty"><h2>${T('복습할 단어가 없어요', 'Nothing to review')}</h2>
+        <p class="muted">${T('틀리거나 "거의 맞음"이 나온 단어가 여기에 모여요. 다시 맞히면 목록에서 빠져요.',
+          'Words you get wrong or "almost" right collect here. They leave the list once you get them right.')}</p>
+        <button type="button" class="primary" data-act="tab" data-tab="type">${T('직접 입력 퀴즈 하러 가기', 'Go to the typing quiz')}</button></section>`;
+    }
+    const card = s.cards.find(c => c.id === t.cardId);
+    const R = t.result;
+    const left = poolFor(s, mode).length;
+    const head = mode === 'review'
+      ? `<span class="qlabel">${T(`오답 복습 · 남은 단어 ${left}개`, `Review · ${left} left`)}</span>`
+      : `<span class="qlabel">${T('뜻을 보고 스페인어로 쓰세요', 'Write it in Spanish')}</span>`;
+    const mine = T('내 답', 'Your answer');
+    let fb = '';
+    if (R) {
+      const fixLine = R.fixes.length ? `<p class="mini">${T('자동 고침', 'Auto-fixed')}: ${R.fixes.map(esc).join(', ')}</p>` : '';
+      if (R.r === 'right') fb = `<div class="fb right"><h3>${T('정답!', 'Correct!')}</h3><p class="ans" lang="es">${esc(card.term)}</p>${fixLine}</div>`;
+      else if (R.r === 'almost') fb = `<div class="fb almost"><h3>${T('거의 맞음 · 악센트를 확인하세요', 'Almost · check the accents')}</h3>
+          <p class="ans" lang="es">${markAccents(card.term)}</p><p>${mine}: <span lang="es">${esc(R.input)}</span></p></div>`;
+      else fb = `<div class="fb wrong"><h3>${R.input ? T('오답', 'Wrong') : T('정답은 이거예요', "Here's the answer")}</h3>
+          <p class="ans" lang="es">${esc(card.term)}</p>${R.input ? `<p>${mine}: <span lang="es">${esc(R.input)}</span></p>` : ''}</div>`;
+      fb += `<div class="row end" style="margin-top:12px"><button type="button" class="primary" id="nextBtn" data-act="tnext">${T('다음 문제', 'Next question')}</button></div>`;
+    }
+    return `<section class="panel">
+      <div class="toolbar">${head}
+        <label class="switch"><input type="checkbox" id="autoFix"${db.settings.autoFix ? ' checked' : ''}> ${T('악센트 자동 고침', 'Auto-fix accents')}</label></div>
+      <div class="prompt">${esc(card.def)}</div>
+      <form id="typeForm" autocomplete="off">
+        <div class="spell">
+          <div class="mirror" aria-hidden="true"><span id="mirrorIn"></span></div>
+          <input type="text" id="typeIn" lang="es" aria-label="${T('스페인어 답', 'Spanish answer')}" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off" enterkeyhint="done"${R ? ' disabled' : ''}>
+          <div id="sugg" class="sugg" hidden></div>
+        </div>
+        ${R ? '' : `<div class="accents" aria-label="${T('특수문자 입력', 'Special characters')}">${ACCENTS.map(ch => `<button type="button" data-act="acc" data-ch="${ch}" aria-label="${T(ch + ' 넣기', 'Insert ' + ch)}">${ch}</button>`).join('')}</div>
+        <div class="row between">
+          <button type="button" data-act="skip">${T('모르겠어요', "I don't know")}</button>
+          <button type="submit" class="primary">${T('확인', 'Check')}</button>
+        </div>`}
+      </form>
+      <div class="fixnote" id="fixNote" aria-live="polite"></div>
+      ${fb}
+      ${R ? '' : `<div class="legend"><span class="l-err">${T('악센트가 빠진 단어', 'Missing accent')}</span><span class="l-maybe">${T('악센트가 필요할 수도 있어요', 'Might need an accent')}</span><span>${T('밑줄 친 단어를 누르거나 Tab 키로 고쳐요', 'Tap the underlined word or press Tab to fix it')}</span></div>`}
+    </section>`;
+  }
+
+  // 입력창 + 빨간 밑줄 + 추천 목록 + 자동 고침
+  function bindType(s, mode) {
+    const t = tq[mode];
+    if (!t || t.empty) return;
+    const inp = $('#typeIn'), mir = $('#mirrorIn'), sug = $('#sugg'), note = $('#fixNote');
+    if (!inp) return;
+    inp.value = t.result ? t.result.input : t.input;
+    let open = null, undo = null;
+
+    const ignored = w => t.ignored.includes(w.toLowerCase());
+    const toks = () => {
+      const out = [];
+      inp.value.replace(WORD_RE, (w, s0) => {
+        out.push({ w, s: s0, e: s0 + w.length, chk: ignored(w) ? null : check(w) });
+        return w;
+      });
+      return out;
+    };
+    const sync = () => { mir.style.transform = `translateX(${-inp.scrollLeft}px)`; };
+    function paint() {
+      const v = inp.value;
+      let h = '', p = 0;
+      if (!t.result) {
+        toks().forEach(k => {
+          if (!k.chk) return;
+          h += esc(v.slice(p, k.s)) + `<span class="sp ${k.chk.type}" data-s="${k.s}">${esc(k.w)}</span>`;
+          p = k.e;
+        });
+      }
+      mir.innerHTML = h + esc(v.slice(p)) + ' ';
+      sync();
+    }
+    function close() { sug.hidden = true; open = null; }
+    function show(k) {
+      open = k;
+      const forms = k.chk.forms.map(f => matchCase(k.w, f));
+      sug.innerHTML = `<span class="sg-l">${k.chk.type === 'err' ? T('악센트 고치기', 'Fix accent') : T('악센트가 필요할 수도 있어요', 'Might need an accent')} · ${T('Tab/Enter: 첫 번째 선택', 'Tab/Enter: pick first')}</span>` +
+        forms.map((f, i) => `<button type="button" class="${i === 0 ? 'pick1' : ''}" data-f="${esc(f)}" lang="es">${esc(f)}</button>`).join('') +
+        `<button type="button" class="ign" data-ign="1">${T('그대로 두기', 'Keep as is')}</button>`;
+      sug.hidden = false;
+      const span = mir.querySelector(`.sp[data-s="${k.s}"]`);
+      const wrapW = inp.offsetWidth;
+      let left = span ? span.offsetLeft - inp.scrollLeft : 0;
+      left = Math.max(0, Math.min(left, wrapW - sug.offsetWidth));
+      sug.style.left = left + 'px';
+    }
+    function atCaret() {
+      const c = inp.selectionStart;
+      return toks().find(k => k.chk && c >= k.s && c <= k.e) || null;
+    }
+    function replaceTok(k, form, caretAfter) {
+      const v = inp.value;
+      inp.value = v.slice(0, k.s) + form + v.slice(k.e);
+      const pos = caretAfter != null ? caretAfter : k.s + form.length;
+      inp.setSelectionRange(pos, pos);
+      t.input = inp.value;
+    }
+    function applyFix(k, form) {
+      replaceTok(k, form);
+      t.fixes.push(k.w + ' → ' + form);
+      note.innerHTML = `${T('고침', 'Fixed')}: ${esc(k.w)} → <b lang="es">${esc(form)}</b>`;
+      undo = null;
+      close();
+      paint();
+    }
+    function autoFix(k) {
+      const before = inp.value, pos = inp.selectionStart;
+      const form = matchCase(k.w, k.chk.forms[0]);
+      replaceTok(k, form, pos + (form.length - k.w.length));
+      t.fixes.push(k.w + ' → ' + form);
+      undo = { before, pos, w: k.w };
+      note.innerHTML = `${T('자동 고침', 'Auto-fixed')}: ${esc(k.w)} → <b lang="es">${esc(form)}</b> <button type="button" class="link" data-act="undofix">${T('되돌리기', 'Undo')}</button>`;
+    }
+    // 전부 고치기 (제출할 때)
+    function autoFixAll() {
+      toks().filter(k => k.chk && k.chk.type === 'err' && k.chk.forms.length === 1).reverse().forEach(k => {
+        const form = matchCase(k.w, k.chk.forms[0]);
+        replaceTok(k, form);
+        t.fixes.push(k.w + ' → ' + form);
+      });
+    }
+
+    spell = {
+      undo() {
+        if (!undo) return;
+        inp.value = undo.before;
+        inp.setSelectionRange(undo.pos, undo.pos);
+        t.input = inp.value;
+        t.ignored.push(undo.w.toLowerCase());
+        t.fixes.pop();
+        note.textContent = T(`되돌렸어요. "${undo.w}"는 이번 문제에서 그대로 둘게요.`, `Undone. "${undo.w}" stays as is for this question.`);
+        undo = null;
+        paint();
+        inp.focus();
+      },
+      insert(ch) {
+        if (t.result) return;
+        const a = inp.selectionStart, b = inp.selectionEnd;
+        inp.setRangeText(ch, a, b, 'end');
+        t.input = inp.value;
+        close(); paint();
+        inp.focus();
+      },
+      submit(skip) {
+        if (t.result) return;
+        close();
+        let r;
+        if (skip) r = 'wrong';
+        else {
+          if (!inp.value.trim()) { toast(T('답을 입력해 주세요', 'Type an answer first')); inp.focus(); return; }
+          if (db.settings.autoFix) autoFixAll();
+          r = grade(inp.value, s.cards.find(c => c.id === t.cardId).term);
+        }
+        const card = s.cards.find(c => c.id === t.cardId);
+        t.result = { r, input: skip ? '' : inp.value, fixes: r === 'right' ? t.fixes.slice() : [] };
+        record(card, r);
+        render();
+        const nb = $('#nextBtn'); if (nb) nb.focus();
+      }
+    };
+
+    inp.addEventListener('input', e => {
+      t.input = inp.value;
+      if (db.settings.autoFix && e.inputType && e.inputType.indexOf('insert') === 0) {
+        const c = inp.selectionStart, ch = inp.value[c - 1];
+        if (ch && /[\s.,;:!?¿¡]/.test(ch)) {
+          const k = toks().find(x => x.e === c - 1);
+          if (k && k.chk && k.chk.type === 'err' && k.chk.forms.length === 1) autoFix(k);
+        }
+      }
+      close();
+      paint();
+    });
+    const caretCheck = () => { sync(); const k = atCaret(); if (k) show(k); else close(); };
+    inp.addEventListener('click', caretCheck);
+    inp.addEventListener('keyup', e => { if (/^(Arrow|Home|End)/.test(e.key)) caretCheck(); else sync(); });
+    inp.addEventListener('scroll', sync);
+    inp.addEventListener('keydown', e => {
+      if (e.key === 'Tab' && !e.shiftKey) {
+        if (open) { e.preventDefault(); applyFix(open, matchCase(open.w, open.chk.forms[0])); return; }
+        const k = atCaret() || toks().find(x => x.chk);
+        if (k) { e.preventDefault(); show(k); }
+      } else if (e.key === 'Enter' && open) {
+        e.preventDefault(); applyFix(open, matchCase(open.w, open.chk.forms[0]));
+      } else if (e.key === 'Escape') close();
+    });
+    inp.addEventListener('blur', () => setTimeout(() => { if (document.activeElement !== inp) close(); }, 150));
+    sug.addEventListener('pointerdown', e => e.preventDefault());
+    sug.addEventListener('click', e => {
+      const b = e.target.closest('button');
+      if (!b || !open) return;
+      if (b.dataset.ign) { t.ignored.push(open.w.toLowerCase()); close(); paint(); inp.focus(); return; }
+      applyFix(open, b.dataset.f);
+      inp.focus();
+    });
+    $('#typeForm').addEventListener('submit', e => { e.preventDefault(); spell.submit(false); });
+    $('#autoFix').addEventListener('change', e => { db.settings.autoFix = e.target.checked; save(); });
+
+    paint();
+    if (!t.result) {
+      const coarse = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
+      if (!coarse) inp.focus();
+      const end = inp.value.length; try { inp.setSelectionRange(end, end); } catch (e) { /* ok */ }
+    }
+  }
+
+  /* ================= 대화상자 ================= */
+  function ask(opt) {
+    const dlg = $('#dlg');
+    if (!dlg.showModal) { // 아주 오래된 브라우저
+      if (opt.input != null) { const v = window.prompt(opt.title, opt.input); return Promise.resolve(v); }
+      return Promise.resolve(window.confirm(opt.title + '\n' + (opt.msg || '')) ? true : null);
+    }
+    $('#dlgTitle').textContent = opt.title;
+    $('#dlgMsg').textContent = opt.msg || '';
+    const inp = $('#dlgInput');
+    inp.hidden = opt.input == null;
+    inp.value = opt.input || '';
+    const ok = $('#dlgOk');
+    ok.textContent = opt.ok || T('확인', 'OK');
+    ok.className = opt.danger ? 'danger' : 'primary';
+    dlg.returnValue = '';
+    dlg.showModal();
+    if (opt.input != null) { inp.focus(); inp.select(); }
+    return new Promise(res => {
+      dlg.addEventListener('close', () => {
+        if (dlg.returnValue !== 'ok') return res(null);
+        res(opt.input != null ? inp.value : true);
+      }, { once: true });
+    });
+  }
+  // 입력창에서 Enter = 확인
+  $('#dlgInput').addEventListener('keydown', e => {
+    if (e.key === 'Enter') { e.preventDefault(); $('#dlg').close('ok'); }
+  });
+
+  /* ================= 이벤트 ================= */
+  document.addEventListener('pointerdown', e => {
+    // 악센트 버튼을 눌러도 입력창 포커스(모바일 키보드)가 유지되게
+    if (e.target.closest('.accents button')) e.preventDefault();
+  });
+
+  document.addEventListener('click', async e => {
+    const b = e.target.closest('[data-act]');
+    if (!b) return;
+    const act = b.dataset.act;
+    const s = cur();
+    switch (act) {
+      case 'lang':
+        db.settings.lang = b.dataset.v; save(); render(); break;
+      case 'tab':
+        tab = b.dataset.tab; db.settings.tab = tab; save(); render(); window.scrollTo(0, 0); break;
+      case 'select':
+        db.current = b.dataset.id; save(); render(); break;
+      case 'rename': {
+        const set = db.sets.find(x => x.id === b.dataset.id);
+        if (!set) break;
+        const v = await ask({ title: T('단어장 이름 변경', 'Rename set'), input: set.name, ok: T('변경', 'Rename') });
+        if (v != null && v.trim()) { set.name = v.trim(); save(); render(); toast(T('이름을 바꿨어요', 'Renamed')); }
+        break;
+      }
+      case 'inlineRename': {
+        // 제목을 그 자리에서 입력창으로 바꿔 이름 수정
+        const set = db.sets.find(x => x.id === b.dataset.id);
+        const h = b.closest('h2');
+        if (!set || !h) break;
+        h.innerHTML = `<input type="text" id="renameIn" class="rename-in" value="${esc(set.name)}" aria-label="${T('단어장 이름', 'Set name')}" maxlength="80">`;
+        const i = $('#renameIn');
+        i.focus(); i.select();
+        let done = false;
+        const commit = ok => {
+          if (done) return;
+          done = true;
+          const v = i.value.trim();
+          if (ok && v && v !== set.name) { set.name = v; save(); toast(T('이름을 바꿨어요', 'Renamed')); }
+          render();
+        };
+        i.addEventListener('keydown', ev => {
+          if (ev.key === 'Enter') { ev.preventDefault(); commit(true); }
+          else if (ev.key === 'Escape') commit(false);
+        });
+        i.addEventListener('blur', () => commit(true));
+        break;
+      }
+      case 'del': {
+        const set = db.sets.find(x => x.id === b.dataset.id);
+        if (!set) break;
+        const yes = await ask({
+          title: T(`'${set.name}' 삭제`, `Delete '${set.name}'`),
+          msg: T(`단어 ${set.cards.length}개와 학습 기록이 모두 지워지고 되돌릴 수 없어요. 필요하면 먼저 내보내기로 저장해 두세요.`,
+            `All ${set.cards.length} words and their progress will be deleted. This can't be undone, so export it first if you need it.`),
+          ok: T('삭제', 'Delete'), danger: true
+        });
+        if (!yes) break;
+        db.sets = db.sets.filter(x => x.id !== set.id);
+        if (db.current === set.id) db.current = db.sets[0] ? db.sets[0].id : null;
+        save(); buildDict(); render(); toast(T('단어장을 삭제했어요', 'Set deleted'));
+        break;
+      }
+      case 'reset': {
+        if (!s) break;
+        const yes = await ask({
+          title: T('학습 기록 초기화', 'Reset progress'),
+          msg: T(`'${s.name}'의 맞음/틀림 기록을 모두 0으로 돌려요. 단어는 그대로 남아요.`,
+            `Sets all right/wrong counts in '${s.name}' back to 0. The words stay.`),
+          ok: T('초기화', 'Reset'), danger: true
+        });
+        if (!yes) break;
+        s.cards.forEach(c => { c.right = 0; c.wrong = 0; c.almost = 0; c.last = null; });
+        save(); render(); toast(T('기록을 초기화했어요', 'Progress reset'));
+        break;
+      }
+      case 'import': doImport(); break;
+      case 'copy': if (s) copyText(exportText(s)); break;
+      case 'download': if (s) download(s); break;
+      case 'flip': flip(); break;
+      case 'fcfront': db.settings.flashFront = b.dataset.v; if (fc) fc.flipped = false; save(); render(); break;
+      case 'fcshuffle': if (fc) { fc.order = shuffle(fc.order.slice()); fc.i = 0; fc.flipped = false; render(); toast(T('카드를 섞었어요', 'Cards shuffled')); } break;
+      case 'fcprev': fcMove(-1); break;
+      case 'fcnext': fcMove(1); break;
+      case 'fcyes': fcMark('right'); break;
+      case 'fcno': fcMark('wrong'); break;
+      case 'pick': choosePick(+b.dataset.i); break;
+      case 'cnext': if (s) { newChoice(s); render(); } break;
+      case 'tnext': if (s) { newType(s, tab); render(); } break;
+      case 'skip': if (spell) spell.submit(true); break;
+      case 'acc': if (spell) spell.insert(b.dataset.ch); break;
+      case 'undofix': if (spell) spell.undo(); break;
+    }
+  });
+
+  // 가져오기 입력값
+  main.addEventListener('input', e => {
+    const el = e.target;
+    if (el.id === 'impText') impDraft.text = el.value;
+    else if (el.id === 'impName') { impDraft.name = el.value; return; }
+    else if (el.id === 'impCustom') impDraft.custom = el.value;
+    else return;
+    updatePreview();
+  });
+  main.addEventListener('change', e => {
+    const el = e.target;
+    if (el.name === 'sep') {
+      impDraft.sep = el.value;
+      const c = $('#impCustom');
+      c.hidden = el.value !== 'custom';
+      if (el.value === 'custom') c.focus();
+      updatePreview();
+    } else if (el.id === 'impFile' && el.files && el.files[0]) {
+      const f = el.files[0];
+      const fr = new FileReader();
+      fr.onload = () => {
+        impDraft.text = String(fr.result);
+        if (!impDraft.name.trim()) impDraft.name = f.name.replace(/\.[^.]+$/, '');
+        render();
+      };
+      fr.onerror = () => toast(T('파일을 읽지 못했어요', "Couldn't read the file"));
+      fr.readAsText(f, 'UTF-8');
+    }
+  });
+  // 붙여넣기 칸에서 Tab 키 = 탭 문자 넣기 (직접 입력할 때)
+  main.addEventListener('keydown', e => {
+    if (e.target.id === 'impText' && e.key === 'Tab' && !e.shiftKey) {
+      e.preventDefault();
+      const ta = e.target;
+      ta.setRangeText('\t', ta.selectionStart, ta.selectionEnd, 'end');
+      impDraft.text = ta.value;
+      updatePreview();
+    }
+  });
+
+  $('#setSel').addEventListener('change', e => {
+    db.current = e.target.value; save(); render();
+  });
+
+  // 단축키
+  document.addEventListener('keydown', e => {
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.target.closest && e.target.closest('input, textarea, select, dialog')) return;
+    const s = cur();
+    if (!s || !s.cards.length) return;
+    if (tab === 'flash') {
+      if (e.key === ' ') {
+        if (e.target.id === 'fcCard') return; // 버튼 기본 동작이 뒤집음
+        e.preventDefault(); flip();
+      } else if (e.key === 'ArrowLeft') fcMove(-1);
+      else if (e.key === 'ArrowRight') fcMove(1);
+      else if (e.key === '1') fcMark('wrong');
+      else if (e.key === '2') fcMark('right');
+    } else if (tab === 'choice' && /^[1-4]$/.test(e.key)) {
+      choosePick(+e.key - 1);
+    }
+  });
+
+  // 다른 탭에서 바뀐 내용 반영
+  window.addEventListener('storage', e => {
+    if (e.key !== KEY) return;
+    const d = load();
+    if (d) { db = fixUp(d); buildDict(); render(); }
+  });
+
+  save();
+  render();
+})();
