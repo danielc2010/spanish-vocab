@@ -453,6 +453,8 @@
     const last = c.last === 'right' ? T('지난번: 알아요', 'Last time: knew it') : c.last ? T('지난번: 몰라요', "Last time: didn't know") : '';
     const m = s.cards.filter(mastered).length;
     const es = T('스페인어', 'Spanish'), mean = T('뜻', 'Meaning');
+    const enter = fcEnter ? ' enter' : '';
+    fcEnter = false;
     return `<section class="panel">
       <div class="toolbar">
         <div class="seg" role="group" aria-label="${T('앞면', 'Front side')}">
@@ -462,7 +464,7 @@
         <button type="button" data-act="fcshuffle">${T('섞기', 'Shuffle')}</button>
         <span class="count">${fc.i + 1} / ${s.cards.length} · ${T('익힘', 'learned')} ${m}</span>
       </div>
-      <button type="button" class="flip${fc.flipped ? ' flipped' : ''}" id="fcCard" data-act="flip" aria-label="${T('카드 뒤집기', 'Flip card')}">
+      <button type="button" class="flip${fc.flipped ? ' flipped' : ''}${enter}" id="fcCard" data-act="flip" aria-label="${T('카드 뒤집기', 'Flip card')}">
         <span class="inner">
           <span class="face front"><span class="lastmark">${last}</span><small>${termFront ? es : mean}</small><b${termFront ? ' lang="es"' : ''}>${esc(F)}</b><small>${T('눌러서 뒤집기', 'Tap to flip')}</small></span>
           <span class="face back"><small>${termFront ? mean : es}</small><b${termFront ? '' : ' lang="es"'}>${esc(B)}</b></span>
@@ -474,8 +476,8 @@
         <button type="button" class="good" data-act="fcyes">${T('알아요', 'Knew it')}</button>
         <button type="button" data-act="fcnext">${T('다음', 'Next')}</button>
       </div>
-      <p class="hint hide-sm" style="text-align:center;margin-top:12px">${T('스페이스: 뒤집기 · ← →: 이전/다음 · 1: 몰라요 · 2: 알아요',
-        "Space: flip · ← →: back/next · 1: didn't know · 2: knew it")}</p>
+      <p class="hint hide-sm" style="text-align:center;margin-top:12px">${T('↑ ↓ 또는 스페이스: 뒤집기 · ←: 몰라요 · →: 알아요',
+        "↑ ↓ or Space: flip · ←: didn't know · →: knew it")}</p>
     </section>`;
   }
   function flip() {
@@ -494,11 +496,24 @@
     fc.flipped = false;
     render();
   }
+  let fcBusy = false, fcEnter = false;
   function fcMark(r) {
     const s = cur();
-    if (!fc || !s) return;
+    if (!fc || !s || fcBusy) return;
     record(fcCard(s), r);
-    fcMove(1);
+    const el = $('#fcCard');
+    const reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (!el || reduce) { fcMove(1); return; }
+    // 도장 찍고 → 카드가 오른쪽(알아요)/왼쪽(몰라요)으로 날아간 뒤 다음 카드
+    fcBusy = true;
+    const yes = r === 'right';
+    const st = document.createElement('span');
+    st.className = 'stamp ' + (yes ? 'yes' : 'no');
+    st.textContent = yes ? T('알아요', 'Knew it') : T('몰라요', "Didn't know");
+    el.appendChild(st);
+    el.classList.remove('enter'); // 들어오는 애니메이션이 남아 있으면 날아가는 애니메이션을 덮어씀
+    el.classList.add(yes ? 'out-yes' : 'out-no');
+    setTimeout(() => { fcBusy = false; fcEnter = true; fcMove(1); }, 480);
   }
 
   /* ---------- 객관식 ---------- */
@@ -878,7 +893,23 @@
       case 'download': if (s) download(s); break;
       case 'flip': flip(); break;
       case 'fcfront': db.settings.flashFront = b.dataset.v; if (fc) fc.flipped = false; save(); render(); break;
-      case 'fcshuffle': if (fc) { fc.order = shuffle(fc.order.slice()); fc.i = 0; fc.flipped = false; render(); toast(T('카드를 섞었어요', 'Cards shuffled')); } break;
+      case 'fcshuffle': {
+        if (!fc) break;
+        // 이미 몇 장 넘겼으면, 섞으면 1번 카드로 돌아간다고 먼저 경고
+        if (fc.i > 0) {
+          const n = fc.order.length;
+          const yes = await ask({
+            title: T('카드를 섞을까요?', 'Shuffle the cards?'),
+            msg: T(`지금 ${fc.i + 1} / ${n}번째 카드를 보고 있어요. 섞으면 진행 위치가 처음(1번 카드)으로 돌아가요. 알아요/몰라요 기록은 그대로 남아요.`,
+              `You're on card ${fc.i + 1} of ${n}. Shuffling takes you back to card 1. Your knew it / didn't know records are kept.`),
+            ok: T('섞기', 'Shuffle')
+          });
+          if (!yes) break;
+        }
+        fc.order = shuffle(fc.order.slice()); fc.i = 0; fc.flipped = false;
+        render(); toast(T('카드를 섞었어요', 'Cards shuffled'));
+        break;
+      }
       case 'fcprev': fcMove(-1); break;
       case 'fcnext': fcMove(1); break;
       case 'fcyes': fcMark('right'); break;
@@ -943,13 +974,13 @@
     const s = cur();
     if (!s || !s.cards.length) return;
     if (tab === 'flash') {
+      // ← 몰라요(카드가 왼쪽으로), → 알아요(오른쪽으로), ↑ ↓ 스페이스 뒤집기. 이전/다음은 버튼으로만
       if (e.key === ' ') {
         if (e.target.id === 'fcCard') return; // 버튼 기본 동작이 뒤집음
         e.preventDefault(); flip();
-      } else if (e.key === 'ArrowLeft') fcMove(-1);
-      else if (e.key === 'ArrowRight') fcMove(1);
-      else if (e.key === '1') fcMark('wrong');
-      else if (e.key === '2') fcMark('right');
+      } else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') { e.preventDefault(); flip(); }
+      else if (e.key === 'ArrowLeft') { e.preventDefault(); fcMark('wrong'); }
+      else if (e.key === 'ArrowRight') { e.preventDefault(); fcMark('right'); }
     } else if (tab === 'choice' && /^[1-4]$/.test(e.key)) {
       choosePick(+e.key - 1);
     }

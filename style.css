@@ -246,6 +246,29 @@ td.num { text-align: right; font-variant-numeric: tabular-nums; white-space: now
 .titlebtn:hover .pen { color: var(--ink); border-color: var(--mute); }
 .rename-in { width: min(100%, 420px); font-size: 20px; font-weight: 700; border-color: var(--red); }
 .fc-acts { margin-top: 18px; }
+
+/* 알아요/몰라요 애니메이션: 도장이 찍히고 카드가 옆으로 날아감 */
+.flip { position: relative; }
+.flip.out-yes { animation: fc-out-yes .32s ease-in .14s forwards; }
+.flip.out-no { animation: fc-out-no .32s ease-in .14s forwards; }
+.flip.enter { animation: fc-enter .26s ease-out; }
+@keyframes fc-out-yes { to { transform: translateX(55%) rotate(7deg); opacity: 0; } }
+@keyframes fc-out-no { to { transform: translateX(-55%) rotate(-7deg); opacity: 0; } }
+@keyframes fc-enter { from { transform: translateY(14px) scale(.96); opacity: 0; } }
+.stamp {
+  position: absolute; top: 50%; left: 50%; z-index: 3;
+  padding: 6px 18px;
+  border: 4px solid currentColor; border-radius: 12px;
+  background: var(--bg);
+  font-size: clamp(24px, 5vw, 32px); font-weight: 900; white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  transform: translate(-50%, -50%) rotate(-10deg) scale(1.6);
+  animation: fc-stamp .16s ease-out forwards;
+}
+.stamp.yes { color: var(--good); }
+.stamp.no { color: var(--bad); }
+@keyframes fc-stamp { to { opacity: 1; transform: translate(-50%, -50%) rotate(-10deg) scale(1); } }
 .fc-acts .bad, .fc-acts .good { min-width: 110px; }
 
 /* ===== 객관식 ===== */
@@ -344,4 +367,5 @@ dialog p:empty { display: none; }
 }
 @media (prefers-reduced-motion: reduce) {
   .inner, .toast { transition: none; }
+  .flip.out-yes, .flip.out-no, .flip.enter, .stamp { animation: none; }
 }
