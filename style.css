@@ -332,6 +332,8 @@ td.num { text-align: right; font-variant-numeric: tabular-nums; white-space: now
 .legend { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 13px; color: var(--mute); margin-top: 12px; }
 .legend span::before { content: "abc"; margin-right: 6px; color: var(--ink); }
 .legend .l-err::before { text-decoration: underline wavy #e5172c; text-underline-offset: 4px; }
+.sp.typo { text-decoration: underline wavy #3b82f6; text-decoration-thickness: 1.5px; text-underline-offset: 5px; text-decoration-skip-ink: none; }
+.legend .l-typo::before { text-decoration: underline wavy #3b82f6; text-underline-offset: 4px; }
 .legend .l-maybe::before { text-decoration: underline dotted #e0a000 3px; text-underline-offset: 5px; }
 
 /* ===== 대화상자, 알림 ===== */

@@ -156,14 +156,61 @@
     PLAIN = new Set(AMBIG);
     BUILTIN.forEach(addWord);
     // 내 단어장의 단어도 사전에 넣음 (악센트 없이 들어 있는 단어는 올바른 단어로 취급)
-    db.sets.forEach(s => s.cards.forEach(c => (c.term.match(WORD_RE) || []).forEach(addWord)));
+    // blanco/a → blanca, azul/es → azules 같은 변형도 넣음
+    db.sets.forEach(s => s.cards.forEach(c => {
+      (c.term.match(WORD_RE) || []).forEach(addWord);
+      variants(c.term).forEach(v => (v.match(WORD_RE) || []).forEach(addWord));
+    }));
+    // 철자 추천용 단어 목록: 악센트 뗀 철자 → 올바른 형태들
+    VOCAB = [];
+    PLAIN.forEach(w => { if (w.length > 1) VOCAB.push([w, w]); });
+    DICT.forEach((forms, k) => forms.forEach(f => VOCAB.push([k, f])));
   }
-  // 단어 하나 검사: null(문제 없음) / {type:'err'|'maybe', forms:[...]}
+  let VOCAB = [];
+
+  // 두 철자가 몇 글자 다른지 (바꿈·빠짐·더함·옆 글자 뒤바뀜). max를 넘으면 일찍 멈춤
+  function editDist(a, b, max) {
+    if (Math.abs(a.length - b.length) > max) return max + 1;
+    let p2 = null, p = Array.from({ length: b.length + 1 }, (_, j) => j);
+    for (let i = 1; i <= a.length; i++) {
+      const c = [i];
+      let low = i;
+      for (let j = 1; j <= b.length; j++) {
+        const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+        let v = Math.min(p[j] + 1, c[j - 1] + 1, p[j - 1] + cost);
+        if (p2 && i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) v = Math.min(v, p2[j - 2] + 1);
+        c[j] = v;
+        if (v < low) low = v;
+      }
+      if (low > max) return max + 1;
+      p2 = p; p = c;
+    }
+    return p[b.length];
+  }
+  // 비슷한 철자의 단어 (짧은 단어는 1글자, 6글자 이상은 2글자까지 차이) — 가까운 순으로 최대 3개
+  function similar(w) {
+    const k = strip(w);
+    const max = k.length >= 6 ? 2 : 1;
+    const found = new Map();
+    for (const [vk, f] of VOCAB) {
+      const d = editDist(k, vk, max);
+      if (d <= max && (!found.has(f) || found.get(f) > d)) found.set(f, d);
+    }
+    return [...found].sort((a, b) => a[1] - b[1]).slice(0, 3).map(x => x[0]);
+  }
+
+  // 단어 하나 검사: null(문제 없음) / {type:'err'|'maybe'|'typo', forms:[...]}
   function check(word) {
     const w = word.toLowerCase().normalize('NFC');
     const k = strip(w);
     const forms = DICT.get(k);
-    if (!forms || forms.has(w)) return null;
+    if (!forms) {
+      // 모르는 단어면 비슷한 철자를 찾아 추천
+      if (PLAIN.has(w) || w.length < 3) return null;
+      const near = similar(w);
+      return near.length ? { type: 'typo', forms: near } : null;
+    }
+    if (forms.has(w)) return null;
     if (w === k && PLAIN.has(w)) {
       // el/tu/mi/si 같은 짧은 단어는 너무 자주 나와서 표시하지 않음
       return w.length > 2 ? { type: 'maybe', forms: [...forms] } : null;
@@ -175,7 +222,6 @@
     if (src[0] !== src[0].toLowerCase()) return f[0].toUpperCase() + f.slice(1);
     return f;
   }
-  buildDict();
 
   /* ================= 채점 ================= */
   const norm = s => s.normalize('NFC').toLowerCase()
@@ -212,6 +258,8 @@
     if (A.some(a => strip(a) === sx)) return 'almost';
     return 'wrong';
   }
+  buildDict(); // variants()를 쓰므로 채점 코드 다음에 실행
+
   // 악센트가 있는 글자에 표시
   const markAccents = t => [...t].map(ch => (strip(ch) !== ch || ch === '¿' || ch === '¡') ? '<mark>' + esc(ch) + '</mark>' : esc(ch)).join('');
 
@@ -588,6 +636,8 @@
     if (R) {
       const fixLine = R.fixes.length ? `<p class="mini">${T('자동 고침', 'Auto-fixed')}: ${R.fixes.map(esc).join(', ')}</p>` : '';
       if (R.r === 'right') fb = `<div class="fb right"><h3>${T('정답!', 'Correct!')}</h3><p class="ans" lang="es">${esc(card.term)}</p>${fixLine}</div>`;
+      else if (R.r === 'almost' && R.why === 'typo') fb = `<div class="fb almost"><h3>${T('거의 맞음 · 철자 추천을 썼어요', 'Almost · you used a spelling suggestion')}</h3>
+          <p class="ans" lang="es">${esc(card.term)}</p><p>${T('철자를 한 번 더 확인해 보세요. 이 단어는 오답 복습에 다시 나와요.', 'Check the spelling once more. This word will come back in Review mistakes.')}</p></div>`;
       else if (R.r === 'almost') fb = `<div class="fb almost"><h3>${T('거의 맞음 · 악센트를 확인하세요', 'Almost · check the accents')}</h3>
           <p class="ans" lang="es">${markAccents(card.term)}</p><p>${mine}: <span lang="es">${esc(R.input)}</span></p></div>`;
       else fb = `<div class="fb wrong"><h3>${R.input ? T('오답', 'Wrong') : T('정답은 이거예요', "Here's the answer")}</h3>
@@ -612,7 +662,7 @@
       </form>
       <div class="fixnote" id="fixNote" aria-live="polite"></div>
       ${fb}
-      ${R ? '' : `<div class="legend"><span class="l-err">${T('악센트가 빠진 단어', 'Missing accent')}</span><span class="l-maybe">${T('악센트가 필요할 수도 있어요', 'Might need an accent')}</span><span>${T('밑줄 친 단어를 누르거나 Tab 키로 고쳐요', 'Tap the underlined word or press Tab to fix it')}</span></div>`}
+      ${R ? '' : `<div class="legend"><span class="l-err">${T('악센트가 빠진 단어', 'Missing accent')}</span><span class="l-maybe">${T('악센트가 필요할 수도 있어요', 'Might need an accent')}</span><span class="l-typo">${T('비슷한 철자가 있어요', 'Similar spelling found')}</span><span>${T('밑줄 친 단어를 누르거나 Tab 키로 고쳐요', 'Tap the underlined word or press Tab to fix it')}</span></div>`}
     </section>`;
   }
 
@@ -652,7 +702,10 @@
     function show(k) {
       open = k;
       const forms = k.chk.forms.map(f => matchCase(k.w, f));
-      sug.innerHTML = `<span class="sg-l">${k.chk.type === 'err' ? T('악센트 고치기', 'Fix accent') : T('악센트가 필요할 수도 있어요', 'Might need an accent')} · ${T('Tab/Enter: 첫 번째 선택', 'Tab/Enter: pick first')}</span>` +
+      const label = k.chk.type === 'err' ? T('악센트 고치기', 'Fix accent')
+        : k.chk.type === 'typo' ? T('혹시 이 단어인가요?', 'Did you mean')
+        : T('악센트가 필요할 수도 있어요', 'Might need an accent');
+      sug.innerHTML = `<span class="sg-l">${label} ·${T('Tab/Enter: 첫 번째 선택', 'Tab/Enter: pick first')}</span>` +
         forms.map((f, i) => `<button type="button" class="${i === 0 ? 'pick1' : ''}" data-f="${esc(f)}" lang="es">${esc(f)}</button>`).join('') +
         `<button type="button" class="ign" data-ign="1">${T('그대로 두기', 'Keep as is')}</button>`;
       sug.hidden = false;
@@ -676,6 +729,7 @@
     function applyFix(k, form) {
       replaceTok(k, form);
       t.fixes.push(k.w + ' → ' + form);
+      if (k.chk.type === 'typo') t.typoUsed = true;
       note.innerHTML = `${T('고침', 'Fixed')}: ${esc(k.w)} → <b lang="es">${esc(form)}</b>`;
       undo = null;
       close();
@@ -729,8 +783,11 @@
           if (db.settings.autoFix) autoFixAll();
           r = grade(inp.value, s.cards.find(c => c.id === t.cardId).term);
         }
+        // 철자 추천을 써서 맞혔으면 "거의 맞음" (오답 복습에 다시 나옴)
+        let why = r === 'almost' ? 'accent' : '';
+        if (r === 'right' && t.typoUsed) { r = 'almost'; why = 'typo'; }
         const card = s.cards.find(c => c.id === t.cardId);
-        t.result = { r, input: skip ? '' : inp.value, fixes: r === 'right' ? t.fixes.slice() : [] };
+        t.result = { r, why, input: skip ? '' : inp.value, fixes: r === 'right' ? t.fixes.slice() : [] };
         record(card, r);
         render();
         const nb = $('#nextBtn'); if (nb) nb.focus();
