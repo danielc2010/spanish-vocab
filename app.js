@@ -69,7 +69,7 @@
     return null;
   }
   function fixUp(d) {
-    d.settings = Object.assign({ flashFront: 'term', autoFix: true, tab: 'sets', lang: 'ko' }, d.settings);
+    d.settings = Object.assign({ flashFront: 'term', autoFix: true, tab: 'sets', lang: 'ko', typeDir: 'es' }, d.settings);
     d.daily = d.daily || {};
     return d;
   }
@@ -225,6 +225,7 @@
 
   /* ================= 채점 ================= */
   const norm = s => s.normalize('NFC').toLowerCase()
+    .replace(/(\d)[,.](?=\d{3}\b)/g, '$1')   // 20,000 = 20.000 = 20000
     .replace(/[¿¡?!.,;:"“”«»]/g, ' ').replace(/\s+/g, ' ').trim();
   // "blanco/a", "azul/es", "marrón/ones" 처럼 / 뒤가 어미면 → blanco, blanca, blanco/a 모두 정답
   const SUFFIX = /^(a|as|o|os|s|es|ones|ona|onas|ora|oras|ra|ras|na|nas)$/i;
@@ -249,14 +250,49 @@
     }
     return [...new Set(raw.map(norm).filter(Boolean))];
   }
-  function grade(input, term) {
+  // 관사: 정답에 있어도 안 써도 맞음 (el perro → perro). 영어 뜻은 a/an/the/to
+  const ARTS = {
+    es: 'el|la|los|las|un|una|unos|unas',
+    en: 'a|an|the|to'
+  };
+  const artRes = {};
+  Object.keys(ARTS).forEach(k => {
+    artRes[k] = new RegExp(`^((?:${ARTS[k]})(?:\\s*/\\s*(?:${ARTS[k]}))*)\\s+(?=\\S)`);
+  });
+  // "el/la estudiante" → { arts: ['el','la'], rest: 'estudiante' }
+  function splitArt(s, lang) {
+    const m = s.match(artRes[lang]);
+    if (!m) return { arts: [], rest: s };
+    return { arts: m[1].split('/').map(a => a.trim()), rest: s.slice(m[0].length) };
+  }
+  // dir: 'es' = 스페인어로 답하기, 'def' = 뜻으로 답하기
+  // 돌려주는 값: { r: 'right'|'almost'|'wrong', why: ''|'accent'|'article' }
+  function grade(input, term, dir) {
+    dir = dir || 'es';
+    const lang = dir === 'es' ? 'es' : 'en';
     const x = norm(input);
-    if (!x) return 'wrong';
-    const A = variants(term);
-    if (A.includes(x)) return 'right';
-    const sx = strip(x);
-    if (A.some(a => strip(a) === sx)) return 'almost';
-    return 'wrong';
+    if (!x) return { r: 'wrong', why: '' };
+    // 정답 후보: 원래 형태 + 관사 뗀 형태. 뜻 방향은 쉼표/세미콜론으로 나뉜 뜻 각각도 정답
+    const pieces = [term];
+    if (dir !== 'es') term.split(/;|,(?!\d)/).forEach(p => { if (p.trim()) pieces.push(p); });
+    const A = new Set(), arts = new Set();
+    pieces.forEach(p => {
+      const head = splitArt(norm(p), lang);
+      head.arts.forEach(a => arts.add(a));
+      [...variants(p), ...variants(head.rest)].forEach(v => {
+        const sp = splitArt(v, lang);
+        sp.arts.forEach(a => arts.add(a));
+        A.add(v); A.add(sp.rest);
+      });
+    });
+    const xi = splitArt(x, lang);
+    const has = v => A.has(v);
+    const hasLoose = v => { const sv = strip(v); return [...A].some(a => strip(a) === sv); };
+    // 스페인어에서 다른 관사를 쓰면 (el casa) 거의 맞음
+    const wrongArt = lang === 'es' && xi.arts.length && arts.size && !xi.arts.some(a => arts.has(a));
+    if (has(x) || has(xi.rest)) return wrongArt && !has(x) ? { r: 'almost', why: 'article' } : { r: 'right', why: '' };
+    if (lang === 'es' && (hasLoose(x) || hasLoose(xi.rest))) return { r: 'almost', why: wrongArt ? 'article' : 'accent' };
+    return { r: 'wrong', why: '' };
   }
   buildDict(); // variants()를 쓰므로 채점 코드 다음에 실행
 
@@ -628,33 +664,45 @@
     const card = s.cards.find(c => c.id === t.cardId);
     const R = t.result;
     const left = poolFor(s, mode).length;
+    const rev = db.settings.typeDir === 'def';
+    const dirSeg = `<div class="seg" role="group" aria-label="${T('답하는 방향', 'Answer in')}">
+          <button type="button" data-act="tdir" data-v="es" aria-pressed="${!rev}">${T('뜻 → 스페인어', 'Meaning → Spanish')}</button>
+          <button type="button" data-act="tdir" data-v="def" aria-pressed="${rev}">${T('스페인어 → 뜻', 'Spanish → Meaning')}</button>
+        </div>`;
     const head = mode === 'review'
       ? `<span class="qlabel">${T(`오답 복습 · 남은 단어 ${left}개`, `Review · ${left} left`)}</span>`
-      : `<span class="qlabel">${T('뜻을 보고 스페인어로 쓰세요', 'Write it in Spanish')}</span>`;
+      : `<span class="qlabel">${rev ? T('스페인어를 보고 뜻을 쓰세요', 'Write the meaning') : T('뜻을 보고 스페인어로 쓰세요', 'Write it in Spanish')}</span>`;
     const mine = T('내 답', 'Your answer');
+    // 문제와 정답 (방향에 따라 바뀜)
+    const Q = rev ? card.term : card.def, A = rev ? card.def : card.term;
+    const qLang = rev ? ' lang="es"' : '', aLang = rev ? '' : ' lang="es"';
+    // 관사를 빼고 맞혔을 때 정답 전체를 같이 보여줌
+    const fullLine = R && R.r === 'right' && norm(R.input) !== norm(A)
+      ? `<p class="mini">${mine}: <span${rev ? '' : ' lang="es"'}>${esc(R.input)}</span></p>` : '';
     let fb = '';
     if (R) {
-      const fixLine = R.fixes.length ? `<p class="mini">${T('자동 고침', 'Auto-fixed')}: ${R.fixes.map(esc).join(', ')}</p>` : '';
-      if (R.r === 'right') fb = `<div class="fb right"><h3>${T('정답!', 'Correct!')}</h3><p class="ans" lang="es">${esc(card.term)}</p>${fixLine}</div>`;
-      else if (R.r === 'almost' && R.why === 'typo') fb = `<div class="fb almost"><h3>${T('거의 맞음 · 철자 추천을 썼어요', 'Almost · you used a spelling suggestion')}</h3>
-          <p class="ans" lang="es">${esc(card.term)}</p><p>${T('철자를 한 번 더 확인해 보세요. 이 단어는 오답 복습에 다시 나와요.', 'Check the spelling once more. This word will come back in Review mistakes.')}</p></div>`;
+      const fixLine = R.fixes.length ? `<p class="mini">${T('고친 철자', 'Fixed')}: ${R.fixes.map(esc).join(', ')}</p>` : '';
+      if (R.r === 'right') fb = `<div class="fb right"><h3>${T('정답!', 'Correct!')}</h3><p class="ans"${aLang}>${esc(A)}</p>${fullLine}${fixLine}</div>`;
+      else if (R.r === 'almost' && R.why === 'article') fb = `<div class="fb almost"><h3>${T('거의 맞음 · 관사를 확인하세요', 'Almost · check the article')}</h3>
+          <p class="ans" lang="es">${esc(A)}</p><p>${mine}: <span lang="es">${esc(R.input)}</span></p>
+          <p class="mini">${T('관사(el, la, un, una…)는 안 써도 되지만, 쓴다면 맞는 걸 써야 해요.', 'You can leave out the article (el, la, un, una…), but if you write one it has to be the right one.')}</p></div>`;
       else if (R.r === 'almost') fb = `<div class="fb almost"><h3>${T('거의 맞음 · 악센트를 확인하세요', 'Almost · check the accents')}</h3>
-          <p class="ans" lang="es">${markAccents(card.term)}</p><p>${mine}: <span lang="es">${esc(R.input)}</span></p></div>`;
+          <p class="ans" lang="es">${markAccents(A)}</p><p>${mine}: <span lang="es">${esc(R.input)}</span></p></div>`;
       else fb = `<div class="fb wrong"><h3>${R.input ? T('오답', 'Wrong') : T('정답은 이거예요', "Here's the answer")}</h3>
-          <p class="ans" lang="es">${esc(card.term)}</p>${R.input ? `<p>${mine}: <span lang="es">${esc(R.input)}</span></p>` : ''}</div>`;
+          <p class="ans"${aLang}>${esc(A)}</p>${R.input ? `<p>${mine}: <span${rev ? '' : ' lang="es"'}>${esc(R.input)}</span></p>` : ''}</div>`;
       fb += `<div class="row end" style="margin-top:12px"><button type="button" class="primary" id="nextBtn" data-act="tnext">${T('다음 문제', 'Next question')}</button></div>`;
     }
     return `<section class="panel">
-      <div class="toolbar">${head}
-        <label class="switch"><input type="checkbox" id="autoFix"${db.settings.autoFix ? ' checked' : ''}> ${T('악센트 자동 고침', 'Auto-fix accents')}</label></div>
-      <div class="prompt">${esc(card.def)}</div>
+      <div class="toolbar">${dirSeg}${head}
+        ${rev ? '' : `<label class="switch"><input type="checkbox" id="autoFix"${db.settings.autoFix ? ' checked' : ''}> ${T('악센트 자동 고침', 'Auto-fix accents')}</label>`}</div>
+      <div class="prompt"${qLang}>${esc(Q)}</div>
       <form id="typeForm" autocomplete="off">
         <div class="spell">
           <div class="mirror" aria-hidden="true"><span id="mirrorIn"></span></div>
-          <input type="text" id="typeIn" lang="es" aria-label="${T('스페인어 답', 'Spanish answer')}" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off" enterkeyhint="done"${R ? ' disabled' : ''}>
+          <input type="text" id="typeIn"${aLang} aria-label="${rev ? T('뜻 답', 'Meaning answer') : T('스페인어 답', 'Spanish answer')}" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off" enterkeyhint="done"${R ? ' disabled' : ''}>
           <div id="sugg" class="sugg" hidden></div>
         </div>
-        ${R ? '' : `<div class="accents" aria-label="${T('특수문자 입력', 'Special characters')}">${ACCENTS.map(ch => `<button type="button" data-act="acc" data-ch="${ch}" aria-label="${T(ch + ' 넣기', 'Insert ' + ch)}">${ch}</button>`).join('')}</div>
+        ${R ? '' : `${rev ? '' : `<div class="accents" aria-label="${T('특수문자 입력', 'Special characters')}">${ACCENTS.map(ch => `<button type="button" data-act="acc" data-ch="${ch}" aria-label="${T(ch + ' 넣기', 'Insert ' + ch)}">${ch}</button>`).join('')}</div>`}
         <div class="row between">
           <button type="button" data-act="skip">${T('모르겠어요', "I don't know")}</button>
           <button type="submit" class="primary">${T('확인', 'Check')}</button>
@@ -662,7 +710,7 @@
       </form>
       <div class="fixnote" id="fixNote" aria-live="polite"></div>
       ${fb}
-      ${R ? '' : `<div class="legend"><span class="l-err">${T('악센트가 빠진 단어', 'Missing accent')}</span><span class="l-maybe">${T('악센트가 필요할 수도 있어요', 'Might need an accent')}</span><span class="l-typo">${T('비슷한 철자가 있어요', 'Similar spelling found')}</span><span>${T('밑줄 친 단어를 누르거나 Tab 키로 고쳐요', 'Tap the underlined word or press Tab to fix it')}</span></div>`}
+      ${R || rev ? '' : `<div class="legend"><span class="l-err">${T('악센트가 빠진 단어', 'Missing accent')}</span><span class="l-maybe">${T('악센트가 필요할 수도 있어요', 'Might need an accent')}</span><span class="l-typo">${T('비슷한 철자가 있어요', 'Similar spelling found')}</span><span>${T('밑줄 친 단어를 누르거나 Tab 키로 고쳐요', 'Tap the underlined word or press Tab to fix it')}</span></div>`}
     </section>`;
   }
 
@@ -674,12 +722,13 @@
     if (!inp) return;
     inp.value = t.result ? t.result.input : t.input;
     let open = null, undo = null;
+    const rev = db.settings.typeDir === 'def'; // 뜻으로 답하기면 악센트/철자 검사 안 함
 
     const ignored = w => t.ignored.includes(w.toLowerCase());
     const toks = () => {
       const out = [];
       inp.value.replace(WORD_RE, (w, s0) => {
-        out.push({ w, s: s0, e: s0 + w.length, chk: ignored(w) ? null : check(w) });
+        out.push({ w, s: s0, e: s0 + w.length, chk: rev || ignored(w) ? null : check(w) });
         return w;
       });
       return out;
@@ -729,7 +778,6 @@
     function applyFix(k, form) {
       replaceTok(k, form);
       t.fixes.push(k.w + ' → ' + form);
-      if (k.chk.type === 'typo') t.typoUsed = true;
       note.innerHTML = `${T('고침', 'Fixed')}: ${esc(k.w)} → <b lang="es">${esc(form)}</b>`;
       undo = null;
       close();
@@ -776,17 +824,14 @@
       submit(skip) {
         if (t.result) return;
         close();
-        let r;
+        let r, why = '';
+        const card = s.cards.find(c => c.id === t.cardId);
         if (skip) r = 'wrong';
         else {
           if (!inp.value.trim()) { toast(T('답을 입력해 주세요', 'Type an answer first')); inp.focus(); return; }
-          if (db.settings.autoFix) autoFixAll();
-          r = grade(inp.value, s.cards.find(c => c.id === t.cardId).term);
+          if (!rev && db.settings.autoFix) autoFixAll();
+          ({ r, why } = rev ? grade(inp.value, card.def, 'def') : grade(inp.value, card.term, 'es'));
         }
-        // 철자 추천을 써서 맞혔으면 "거의 맞음" (오답 복습에 다시 나옴)
-        let why = r === 'almost' ? 'accent' : '';
-        if (r === 'right' && t.typoUsed) { r = 'almost'; why = 'typo'; }
-        const card = s.cards.find(c => c.id === t.cardId);
         t.result = { r, why, input: skip ? '' : inp.value, fixes: r === 'right' ? t.fixes.slice() : [] };
         record(card, r);
         render();
@@ -974,6 +1019,14 @@
       case 'pick': choosePick(+b.dataset.i); break;
       case 'cnext': if (s) { newChoice(s); render(); } break;
       case 'tnext': if (s) { newType(s, tab); render(); } break;
+      case 'tdir':
+        if (db.settings.typeDir === b.dataset.v) break;
+        db.settings.typeDir = b.dataset.v; save();
+        // 방향을 바꾸면 새 문제로 (답을 이미 낸 문제는 그대로 다음으로)
+        if (s) newType(s, tab);
+        render();
+        { const ti = $('#typeIn'); if (ti) ti.focus(); }
+        break;
       case 'skip': if (spell) spell.submit(true); break;
       case 'acc': if (spell) spell.insert(b.dataset.ch); break;
       case 'undofix': if (spell) spell.undo(); break;
