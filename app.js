@@ -25,18 +25,88 @@
   // T('한국어', 'English') → 지금 설정된 언어의 문구
   const T = (ko, en) => (db && db.settings.lang === 'en') ? en : ko;
 
-  /* ================= 샘플 데이터 (탭 구분) ================= */
+  /* ================= 기본 단어장 (처음 열 때 들어 있음, 탭 구분) ================= */
+  const SAMPLE_NAME = 'Unit 4: colores, números, ropa';
   const SAMPLE = [
-    'hola\t안녕하세요',
-    'gracias\t고맙습니다',
-    'por favor\t부탁합니다',
-    'agua\t물',
-    'casa\t집',
-    'libro\t책',
-    'perro\t개',
-    'gato\t고양이',
-    'comer\t먹다',
-    'amigo\t친구'
+    'blanco/a\twhite',
+    'amarillio/a\tyellow',
+    'rojo/a\tred',
+    'negro/a\tblack',
+    'azul/es\tblue',
+    'marron/ones\tbrown',
+    'naranja\torange',
+    'rosa/s\tpink',
+    'pulpura, lila/s\tpurple',
+    'verde/s\tgreen',
+    'gris/es\tgrey',
+    'beis\tbeige',
+    'morado\tpurple',
+    'rosado\tpink',
+    '¿De qué color...?\tWhat color...?',
+    'cien\t100',
+    'ciento uno\t101',
+    'ciento dos\t102',
+    'doscientos\t200',
+    'trescientos\t300',
+    'cuatrocientos\t400',
+    'quinientos\t500',
+    'seiscientos\t600',
+    'setecientos\t700',
+    'ochocientos\t800',
+    'novecientos\t900',
+    'mil\t1000',
+    'dos mil\t2000',
+    'diez mil\t10,000',
+    'veinte mil\t20,000',
+    'cien mil\t100,000',
+    'doscientos mil\t200,000',
+    'un millón\t1,000,000',
+    'dos millones\t2,000,000',
+    'mill millones\t1,000,000,000',
+    'un jersey\tjumper',
+    'un bolso\tpurse',
+    'unos vapueros\tjeans',
+    'unas zapatillas\tsneakers',
+    'un camiseta\tt-shirt',
+    'Poloche\tpolo shirt',
+    'unas pulseras\tbracelets',
+    'brasalete\tbracelet',
+    'un vestido\tdress',
+    'unos pantalones\tpants',
+    'unos zapatos\tshoes',
+    'una bufanda\tscarf',
+    'un gorra\tcap',
+    'una comisa\tblous',
+    'una falda\tskirt',
+    'un abrigo\tcoat',
+    'unas botas\tboots',
+    'unas gafas\tglasses',
+    'una cahqueta\tjacket',
+    'un cinturón\tbelt',
+    'unas sandalias\tsandals',
+    'bonito/a\tpretty',
+    'fea\tugly',
+    'elegante\telegant',
+    'informal\tinformal',
+    'clásica\tclassic',
+    'práctica\tpractical',
+    'moderno\tmodern',
+    'original(es)\toriginal',
+    'de manga corta\tshort sleeved',
+    'de manga larga\tlong sleeved',
+    'de tirantes\tsleeveless',
+    'de rayas\tstriped',
+    'de cuadros\tcheckered',
+    'barata\tcheap',
+    'cara\texpensive',
+    'viaje\ttrip',
+    'extranjero\tforeign',
+    'mercado\tmarket',
+    'mucho\tmany (quantifier)',
+    'mucho + noun\ta lot of',
+    'muy + adj.\tvery',
+    'tener que + infinitive\tto have to do something',
+    'preferir\tto prefer'
   ].join('\n');
 
   /* ================= 가져오기 파서 ================= */
@@ -77,7 +147,7 @@
   let db = load();
   if (!db) {
     const r = parse(SAMPLE, '\t');
-    const s = { id: uid(), name: '샘플: 스페인어 기초 10', cards: r.rows.map(x => makeCard(x.term, x.def)), created: Date.now() };
+    const s = { id: uid(), name: SAMPLE_NAME, cards: r.rows.map(x => makeCard(x.term, x.def)), created: Date.now() };
     db = { sets: [s], current: s.id, daily: {}, settings: {} };
   }
   fixUp(db);
