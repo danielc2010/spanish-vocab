@@ -354,6 +354,8 @@
   let cq = null;      // 객관식
   const tq = { type: null, review: null }; // 직접 입력 / 오답 복습
   let spell = null;   // 지금 화면의 입력창 도우미
+  let wEdit = null;   // 단어장 화면에서 고치는 중인 카드 id
+  let lastEs = null;  // 악센트 버튼이 글자를 넣을 스페인어 입력칸
   let impDraft = { name: '', text: '', sep: 'tab', custom: '' };
 
   function toast(msg) {
@@ -438,10 +440,23 @@
       detail = `<section class="panel">
         <div class="row between"><h2><button type="button" class="titlebtn" data-act="inlineRename" data-id="${esc(s.id)}" title="${T('눌러서 이름 바꾸기', 'Click to rename')}">${esc(s.name)}<span class="pen">${T('이름 수정', 'Edit name')}</span></button></h2>
           <button type="button" class="link" data-act="reset" data-id="${esc(s.id)}">${T('학습 기록 초기화', 'Reset progress')}</button></div>
-        <p class="hint">${T('많이 틀린 단어가 위에 있어요. 퀴즈에도 더 자주 나와요.', 'Words you miss most are at the top. They also come up more often in quizzes.')}</p>
-        <div class="scroll"><table>
-          <thead><tr><th>${T('단어', 'Term')}</th><th>${T('뜻', 'Meaning')}</th><th>${T('맞음', 'Right')}</th><th>${T('틀림', 'Wrong')}</th><th class="hide-sm">${T('거의', 'Almost')}</th><th>${T('상태', 'Status')}</th></tr></thead>
-          <tbody>${rows.map(c => `<tr><td lang="es"><b>${esc(c.term)}</b></td><td>${esc(c.def)}</td>
+        <form id="addWord" class="addword" autocomplete="off">
+          <input type="text" id="awTerm" class="es-in" lang="es" placeholder="${T('스페인어 단어', 'Spanish word')}" aria-label="${T('새 스페인어 단어', 'New Spanish word')}" spellcheck="false" autocapitalize="off">
+          <input type="text" id="awDef" placeholder="${T('뜻', 'Meaning')}" aria-label="${T('새 단어의 뜻', 'Meaning of the new word')}">
+          <button type="submit" class="primary">${T('+ 단어 추가', '+ Add word')}</button>
+        </form>
+        <div class="accents small" aria-label="${T('특수문자 입력', 'Special characters')}">${ACCENTS.map(ch => `<button type="button" data-act="wacc" data-ch="${ch}" aria-label="${T(ch + ' 넣기', 'Insert ' + ch)}">${ch}</button>`).join('')}</div>
+        <p class="hint">${T('많이 틀린 단어가 위에 있어요. 퀴즈에도 더 자주 나와요. ✎를 눌러 철자나 뜻을 고칠 수 있어요.', 'Words you miss most are at the top. They also come up more often in quizzes. Press ✎ to fix a spelling or meaning.')}</p>
+        <div class="scroll"><table class="words">
+          <thead><tr><th><span class="sr">${T('편집', 'Edit')}</span></th><th>${T('단어', 'Term')}</th><th>${T('뜻', 'Meaning')}</th><th>${T('맞음', 'Right')}</th><th>${T('틀림', 'Wrong')}</th><th class="hide-sm">${T('거의', 'Almost')}</th><th>${T('상태', 'Status')}</th></tr></thead>
+          <tbody>${rows.map(c => wEdit === c.id
+            ? `<tr class="editing"><td colspan="7"><div class="editrow">
+                <input type="text" id="weTerm" class="we-in es-in" lang="es" value="${esc(c.term)}" aria-label="${T('스페인어 단어', 'Spanish word')}" spellcheck="false" autocapitalize="off">
+                <input type="text" id="weDef" class="we-in" value="${esc(c.def)}" aria-label="${T('뜻', 'Meaning')}">
+                <span class="wacts"><button type="button" class="primary" data-act="wsave" data-id="${esc(c.id)}">${T('저장', 'Save')}</button><button type="button" data-act="wcancel">${T('취소', 'Cancel')}</button></span>
+              </div></td></tr>`
+            : `<tr><td class="wacts"><button type="button" class="icon" data-act="wedit" data-id="${esc(c.id)}" title="${T('고치기', 'Edit')}" aria-label="${T(`${c.term} 고치기`, `Edit ${c.term}`)}">✎</button><button type="button" class="icon bad" data-act="wdel" data-id="${esc(c.id)}" title="${T('삭제', 'Delete')}" aria-label="${T(`${c.term} 삭제`, `Delete ${c.term}`)}">✕</button></td>
+            <td lang="es"><b>${esc(c.term)}</b></td><td>${esc(c.def)}</td>
             <td class="num">${c.right}</td><td class="num">${c.wrong}</td><td class="num hide-sm">${c.almost}</td><td>${statusOf(c)}</td></tr>`).join('')}</tbody>
         </table></div></section>`;
     }
@@ -449,6 +464,46 @@
       <div class="row between"><h2>${T('내 단어장', 'My sets')}</h2>
         <button type="button" class="primary" data-act="tab" data-tab="import">${T('+ 새 단어장 가져오기', '+ Import a new set')}</button></div>
       ${list}</section>${detail}`;
+  }
+
+  /* ---------- 단어 추가 · 고치기 ---------- */
+  const sameWord = (a, b) => norm(a) === norm(b);
+  // 단어가 바뀐 뒤: 저장, 악센트 사전 다시 만들기, 퀴즈 진행 상태 정리
+  function wordsChanged(s) {
+    save(); buildDict();
+    if (fc && fc.setId === s.id) fc = null;
+    if (cq && cq.setId === s.id) cq = null;
+    render();
+  }
+  function addWord() {
+    const s = cur();
+    const ti = $('#awTerm'), di = $('#awDef');
+    if (!s || !ti || !di) return;
+    const term = ti.value.trim(), def = di.value.trim();
+    if (!term) { toast(T('스페인어 단어를 써 주세요', 'Type the Spanish word')); ti.focus(); return; }
+    if (!def) { toast(T('뜻을 써 주세요', 'Type the meaning')); di.focus(); return; }
+    if (s.cards.some(c => sameWord(c.term, term) && sameWord(c.def, def))) {
+      toast(T('이미 있는 단어예요', 'That word is already in this set')); ti.focus(); return;
+    }
+    s.cards.push(makeCard(term, def));
+    wordsChanged(s);
+    toast(T(`'${term}' 추가했어요`, `Added '${term}'`));
+    const t2 = $('#awTerm'); if (t2) t2.focus(); // 이어서 다음 단어 입력
+  }
+  function saveWordEdit() {
+    const s = cur();
+    const c = s && s.cards.find(x => x.id === wEdit);
+    const ti = $('#weTerm'), di = $('#weDef');
+    if (!c || !ti || !di) { wEdit = null; render(); return; }
+    const term = ti.value.trim(), def = di.value.trim();
+    if (!term || !def) { toast(T('단어와 뜻을 모두 써 주세요', 'Fill in both the word and the meaning')); (term ? di : ti).focus(); return; }
+    if (s.cards.some(x => x.id !== c.id && sameWord(x.term, term) && sameWord(x.def, def))) {
+      toast(T('같은 단어가 이미 있어요', 'The same word is already in this set')); ti.focus(); return;
+    }
+    const changed = c.term !== term || c.def !== def;
+    c.term = term; c.def = def; // 학습 기록은 그대로 둠
+    wEdit = null;
+    if (changed) { wordsChanged(s); toast(T('고쳤어요', 'Saved')); } else render();
   }
 
   /* ---------- 가져오기 · 내보내기 ---------- */
@@ -923,7 +978,8 @@
       inp.focus();
     });
     $('#typeForm').addEventListener('submit', e => { e.preventDefault(); spell.submit(false); });
-    $('#autoFix').addEventListener('change', e => { db.settings.autoFix = e.target.checked; save(); });
+    const af = $('#autoFix'); // 스페인어 → 뜻 방향에서는 스위치가 없음
+    if (af) af.addEventListener('change', e => { db.settings.autoFix = e.target.checked; save(); });
 
     paint();
     if (!t.result) {
@@ -1009,6 +1065,35 @@
           else if (ev.key === 'Escape') commit(false);
         });
         i.addEventListener('blur', () => commit(true));
+        break;
+      }
+      case 'wedit': {
+        wEdit = b.dataset.id; render();
+        const i = $('#weTerm'); if (i) { i.focus(); i.select(); }
+        break;
+      }
+      case 'wcancel': wEdit = null; render(); break;
+      case 'wsave': saveWordEdit(); break;
+      case 'wacc': {
+        const i = lastEs && document.body.contains(lastEs) ? lastEs : ($('#weTerm') || $('#awTerm'));
+        if (!i) break;
+        i.setRangeText(b.dataset.ch, i.selectionStart, i.selectionEnd, 'end');
+        i.focus();
+        break;
+      }
+      case 'wdel': {
+        if (!s) break;
+        const c = s.cards.find(x => x.id === b.dataset.id);
+        if (!c) break;
+        const yes = await ask({
+          title: T(`'${c.term}' 삭제`, `Delete '${c.term}'`),
+          msg: T('이 단어와 학습 기록이 지워져요.', 'This word and its progress will be deleted.'),
+          ok: T('삭제', 'Delete'), danger: true
+        });
+        if (!yes) break;
+        s.cards = s.cards.filter(x => x.id !== c.id);
+        wordsChanged(s);
+        toast(T(`'${c.term}'을(를) 지웠어요`, `Deleted '${c.term}'`));
         break;
       }
       case 'del': {
@@ -1112,7 +1197,20 @@
     }
   });
   // 붙여넣기 칸에서 Tab 키 = 탭 문자 넣기 (직접 입력할 때)
+  main.addEventListener('submit', e => {
+    if (e.target.id === 'addWord') { e.preventDefault(); addWord(); }
+  });
+  main.addEventListener('focusin', e => {
+    if (e.target.classList && e.target.classList.contains('es-in')) lastEs = e.target;
+  });
   main.addEventListener('keydown', e => {
+    // 단어 추가: 단어 칸에서 Enter → 뜻 칸으로
+    if (e.target.id === 'awTerm' && e.key === 'Enter') { e.preventDefault(); $('#awDef').focus(); return; }
+    // 단어 고치기: Enter 저장, Esc 취소
+    if (e.target.classList && e.target.classList.contains('we-in')) {
+      if (e.key === 'Enter') { e.preventDefault(); saveWordEdit(); return; }
+      if (e.key === 'Escape') { e.preventDefault(); wEdit = null; render(); return; }
+    }
     if (e.target.id === 'impText' && e.key === 'Tab' && !e.shiftKey) {
       e.preventDefault();
       const ta = e.target;

@@ -325,6 +325,21 @@ td.num { text-align: right; font-variant-numeric: tabular-nums; white-space: now
 .sugg button.ign { font-size: 14px; color: var(--mute); }
 .accents { display: flex; flex-wrap: wrap; gap: 6px; margin: 12px 0; }
 .accents button { min-width: 46px; padding: 0 10px; font-size: 20px; font-weight: 500; }
+.accents.small { margin: 8px 0 4px; }
+.accents.small button { min-width: 38px; min-height: 36px; font-size: 17px; }
+
+/* ===== 단어 추가 · 고치기 ===== */
+.addword { display: grid; grid-template-columns: 1fr 1fr auto; gap: 8px; margin-top: 14px; }
+.addword input { min-width: 0; }
+@media (max-width: 600px) { .addword { grid-template-columns: 1fr; } }
+table.words td.wacts { white-space: nowrap; width: 1%; padding-right: 4px; }
+table.words .wacts { display: inline-flex; gap: 4px; }
+table.words .wacts button { min-height: 34px; padding: 0 12px; font-size: 14px; }
+table.words .wacts button.icon { min-width: 32px; min-height: 32px; padding: 0; font-size: 14px; }
+table.words tr.editing td { background: var(--soft); }
+.editrow { display: grid; grid-template-columns: 1fr 1fr auto; gap: 8px; align-items: center; }
+.editrow input { min-width: 0; width: 100%; }
+@media (max-width: 600px) { .editrow { grid-template-columns: 1fr; } }
 .fixnote { min-height: 24px; font-size: 14px; color: var(--mute); margin-top: 6px; }
 .fixnote b { color: var(--ink); }
 .switch { display: inline-flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 700; cursor: pointer; min-height: 44px; }
