@@ -190,8 +190,36 @@
     'quien quienes cual cuales esta estas este ese esa papa mama practica publico numero ultimo ultima ' +
     'publica rio animo continuo').split(' ');
 
+  // 자주 쓰는 스페인어 단어: 단어장에 없어도 맞는 단어로 보고, 철자 추천에도 씀
+  const COMMON = ('el la los las un una unos unas lo le les y o e u ni de del al a en con sin por para ' +
+    'que se su sus mi mis tu tus nuestro nuestra es son soy eres somos estoy está están estás estamos hay ' +
+    'muy más menos pero no sí yo tú él ella nosotros nosotras ellos ellas usted ustedes me te nos ' +
+    'este esta estos estas ese esa esos esas aquí allí ahora siempre nunca también tampoco porque ' +
+    'tengo tiene tienen tienes tenemos hace hacer ser estar ir voy va vas vamos van tener ver dar decir ' +
+    'uno dos tres cuatro cinco seis siete ocho nueve diez once doce trece catorce quince dieciséis ' +
+    'diecisiete dieciocho diecinueve veinte veintiuno veintidós veintitrés treinta cuarenta cincuenta ' +
+    'sesenta setenta ochenta noventa cien ciento doscientos trescientos cuatrocientos quinientos ' +
+    'seiscientos setecientos ochocientos novecientos mil millón millones primero primera segundo segunda ' +
+    'bien mal bueno buena malo mala grande pequeño pequeña mucho mucha muchos muchas poco poca otro otra ' +
+    'hoy mañana ayer día noche tarde semana mes año hora casa todo toda todos todas cada mismo ' +
+    'hola gracias favor perdón buenos buenas días tardes noches adiós luego hasta señor señora ' +
+    'qué cómo dónde cuándo quién cuál cuánto mucho gusto encantado encantada vale claro ' +
+    'puedo puede quiero quiere necesito gusta gustan como come vivo vive hablo habla tiene').split(' ');
   let DICT = new Map();
   let PLAIN = new Set();
+  let KNOWN = new Set(); // 맞는 단어로만 인정 (단어장 단어의 성·수 변화형). 악센트 뗀 철자
+  let MINE = new Set();  // 내 단어장에 있는 단어 (철자 추천에서 먼저 보여 줌). 악센트 뗀 철자
+  // blanco → blanca, blancos, blancas / azul → azules / feliz → felices
+  function inflect(k) {
+    const out = [];
+    if (/o$/.test(k)) out.push(k.slice(0, -1) + 'a', k + 's', k.slice(0, -1) + 'as');
+    else if (/a$/.test(k)) out.push(k + 's', k.slice(0, -1) + 'o', k.slice(0, -1) + 'os');
+    else if (/e$/.test(k)) out.push(k + 's');
+    else if (/z$/.test(k)) out.push(k.slice(0, -1) + 'ces');
+    else if (/[lrndjys]$/.test(k)) out.push(k + 'es', k + 'a', k + 'as');
+    if (/on$/.test(k)) out.push(k.slice(0, -2) + 'ones', k.slice(0, -2) + 'ona', k.slice(0, -2) + 'onas');
+    return out;
+  }
   function addWord(w) {
     w = w.toLowerCase().normalize('NFC');
     const k = strip(w);
@@ -203,16 +231,22 @@
     DICT = new Map();
     PLAIN = new Set(AMBIG);
     BUILTIN.forEach(addWord);
+    COMMON.forEach(addWord);
     // 내 단어장의 단어도 사전에 넣음 (악센트 없이 들어 있는 단어는 올바른 단어로 취급)
     // blanco/a → blanca, azul/es → azules 같은 변형도 넣음
+    MINE = new Set();
+    const addMine = w => { addWord(w); MINE.add(strip(w.toLowerCase().normalize('NFC'))); };
     db.sets.forEach(s => s.cards.forEach(c => {
-      (c.term.match(WORD_RE) || []).forEach(addWord);
-      variants(c.term).forEach(v => (v.match(WORD_RE) || []).forEach(addWord));
+      (c.term.match(WORD_RE) || []).forEach(addMine);
+      variants(c.term).forEach(v => (v.match(WORD_RE) || []).forEach(addMine));
     }));
     // 철자 추천용 단어 목록: 악센트 뗀 철자 → 올바른 형태들
     VOCAB = [];
     PLAIN.forEach(w => { if (w.length > 1) VOCAB.push([w, w]); });
     DICT.forEach((forms, k) => forms.forEach(f => VOCAB.push([k, f])));
+    // 단어장 단어의 성·수 변화형은 틀린 철자로 표시하지 않음 (amarillo/a → amarillas)
+    KNOWN = new Set();
+    VOCAB.forEach(([k]) => { if (k.length > 2) inflect(k).forEach(x => KNOWN.add(x)); });
   }
   let VOCAB = [];
 
@@ -238,13 +272,23 @@
   // 비슷한 철자의 단어 (짧은 단어는 1글자, 6글자 이상은 2글자까지 차이) — 가까운 순으로 최대 3개
   function similar(w) {
     const k = strip(w);
-    const max = k.length >= 6 ? 2 : 1;
+    // 허용하는 차이: 4글자 이하 1글자, 5~8글자 2글자, 9글자 이상 3글자
+    const max = k.length <= 4 ? 1 : k.length <= 8 ? 2 : 3;
+    // 악센트 뗀 철자가 같은 단어(rio/río)는 하나만: 악센트 있는 형태를 우선
     const found = new Map();
     for (const [vk, f] of VOCAB) {
+      if (vk.length < 3) continue; // a, el 같은 짧은 단어는 추천하지 않음
       const d = editDist(k, vk, max);
-      if (d <= max && (!found.has(f) || found.get(f) > d)) found.set(f, d);
+      if (d > max) continue;
+      const prev = found.get(vk);
+      if (!prev || prev.d > d || (prev.f === vk && f !== vk)) found.set(vk, { d, vk, f, mine: MINE.has(vk) });
     }
-    return [...found].sort((a, b) => a[1] - b[1]).slice(0, 3).map(x => x[0]);
+    // 가까운 순 → 내 단어장 단어 → 첫 글자가 같은 것 → 길이가 비슷한 것
+    return [...found.values()].sort((a, b) => a.d - b.d
+      || b.mine - a.mine
+      || (b.vk[0] === k[0]) - (a.vk[0] === k[0])
+      || Math.abs(a.vk.length - k.length) - Math.abs(b.vk.length - k.length))
+      .slice(0, 3).map(x => x.f);
   }
 
   // 단어 하나 검사: null(문제 없음) / {type:'err'|'maybe'|'typo', forms:[...]}
@@ -253,8 +297,10 @@
     const k = strip(w);
     const forms = DICT.get(k);
     if (!forms) {
+      if (PLAIN.has(w) || KNOWN.has(w) || w.length < 3) return null;
+      // 악센트가 없어야 하는 단어에 악센트를 붙임 (pérro → perro)
+      if (w !== k && (PLAIN.has(k) || KNOWN.has(k))) return { type: 'err', forms: [k] };
       // 모르는 단어면 비슷한 철자를 찾아 추천
-      if (PLAIN.has(w) || w.length < 3) return null;
       const near = similar(w);
       return near.length ? { type: 'typo', forms: near } : null;
     }
@@ -343,7 +389,6 @@
     return { r: 'wrong', why: '' };
   }
   buildDict(); // variants()를 쓰므로 채점 코드 다음에 실행
-
   // 악센트가 있는 글자에 표시
   const markAccents = t => [...t].map(ch => (strip(ch) !== ch || ch === '¿' || ch === '¡') ? '<mark>' + esc(ch) + '</mark>' : esc(ch)).join('');
 
@@ -475,7 +520,7 @@
     if (cq && cq.setId === s.id) cq = null;
     render();
   }
-  function addWord() {
+  function addCardToSet() { // 이름 주의: addWord는 악센트 사전용 함수
     const s = cur();
     const ti = $('#awTerm'), di = $('#awDef');
     if (!s || !ti || !di) return;
@@ -844,8 +889,11 @@
       const v = inp.value;
       let h = '', p = 0;
       if (!t.result) {
+        // 지금 치고 있는 마지막 단어는 다 칠 때까지 철자 추천 밑줄을 보류 (깜빡임 방지)
+        const typing = document.activeElement === inp && inp.selectionStart === v.length;
         toks().forEach(k => {
           if (!k.chk) return;
+          if (k.chk.type === 'typo' && typing && k.e === v.length && !(open && open.s === k.s)) return;
           h += esc(v.slice(p, k.s)) + `<span class="sp ${k.chk.type}" data-s="${k.s}">${esc(k.w)}</span>`;
           p = k.e;
         });
@@ -854,13 +902,15 @@
       sync();
     }
     function close() { sug.hidden = true; open = null; }
-    function show(k) {
+    function show(k, beforeSubmit) {
       open = k;
       const forms = k.chk.forms.map(f => matchCase(k.w, f));
       const label = k.chk.type === 'err' ? T('악센트 고치기', 'Fix accent')
-        : k.chk.type === 'typo' ? T('혹시 이 단어인가요?', 'Did you mean')
+        : k.chk.type === 'typo' ? T('혹시 이 단어인가요?', 'Did you mean?')
         : T('악센트가 필요할 수도 있어요', 'Might need an accent');
-      sug.innerHTML = `<span class="sg-l">${label} ·${T('Tab/Enter: 첫 번째 선택', 'Tab/Enter: pick first')}</span>` +
+      const keys = beforeSubmit ? T('Enter: 바꾸기 · Esc: 그대로 내기', 'Enter: change · Esc: keep mine')
+        : T('Tab/Enter: 첫 번째 선택', 'Tab/Enter: pick first');
+      sug.innerHTML = `<span class="sg-l">${label} · ${keys}</span>` +
         forms.map((f, i) => `<button type="button" class="${i === 0 ? 'pick1' : ''}" data-f="${esc(f)}" lang="es">${esc(f)}</button>`).join('') +
         `<button type="button" class="ign" data-ign="1">${T('그대로 두기', 'Keep as is')}</button>`;
       sug.hidden = false;
@@ -936,6 +986,15 @@
         else {
           if (!inp.value.trim()) { toast(T('답을 입력해 주세요', 'Type an answer first')); inp.focus(); return; }
           if (!rev && db.settings.autoFix) autoFixAll();
+          // 철자가 비슷한 단어가 남아 있으면 내기 전에 한 번 물어봄 (Enter: 바꾸기, Esc: 그대로)
+          // 같은 단어를 두 번 묻지는 않음 → 확인 버튼을 다시 누르면 그대로 냄
+          t.asked = t.asked || [];
+          const typo = toks().find(k => k.chk && k.chk.type === 'typo' && !t.asked.includes(k.w.toLowerCase()));
+          if (typo) {
+            t.asked.push(typo.w.toLowerCase());
+            open = typo; paint(); show(typo, true); inp.focus();
+            return;
+          }
           ({ r, why } = rev ? grade(inp.value, card.def, 'def') : grade(inp.value, card.term, 'es'));
         }
         t.result = { r, why, input: skip ? '' : inp.value, fixes: r === 'right' ? t.fixes.slice() : [] };
@@ -969,9 +1028,13 @@
         if (k) { e.preventDefault(); show(k); }
       } else if (e.key === 'Enter' && open) {
         e.preventDefault(); applyFix(open, matchCase(open.w, open.chk.forms[0]));
-      } else if (e.key === 'Escape') close();
+      } else if (e.key === 'Escape') {
+        // 철자 추천을 닫으면 그 단어는 이번 문제에서 다시 묻지 않음
+        if (open && open.chk.type === 'typo') { t.ignored.push(open.w.toLowerCase()); e.preventDefault(); }
+        close(); paint();
+      }
     });
-    inp.addEventListener('blur', () => setTimeout(() => { if (document.activeElement !== inp) close(); }, 150));
+    inp.addEventListener('blur', () => setTimeout(() => { if (document.activeElement !== inp) { close(); paint(); } }, 150));
     sug.addEventListener('pointerdown', e => e.preventDefault());
     sug.addEventListener('click', e => {
       const b = e.target.closest('button');
@@ -1205,7 +1268,7 @@
   });
   // 붙여넣기 칸에서 Tab 키 = 탭 문자 넣기 (직접 입력할 때)
   main.addEventListener('submit', e => {
-    if (e.target.id === 'addWord') { e.preventDefault(); addWord(); }
+    if (e.target.id === 'addWord') { e.preventDefault(); addCardToSet(); }
   });
   main.addEventListener('focusin', e => {
     if (e.target.classList && e.target.classList.contains('es-in')) lastEs = e.target;
