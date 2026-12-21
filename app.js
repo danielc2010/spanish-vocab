@@ -112,15 +112,22 @@
   /* ================= 가져오기 파서 ================= */
   // 한 줄 = 카드 하나, 줄마다 "첫 번째" 구분자에서만 나눔 (뜻 안의 쉼표는 그대로 유지)
   // 오류 이유는 코드(nosep/noterm/nodef)로 저장하고, 보여줄 때 번역
+  // 탭 대신 쓸 수 있는 것: 아이폰 등에서 복사하면 탭이 공백 여러 개·특수 공백으로 바뀌기도 함
+  const TAB_LIKE = /[ \u00A0]{2,}|[\u00A0\u2000-\u200A\u202F\u3000]| +[-–—:=] +/;
   function parse(text, sep) {
     const rows = [], errs = [];
-    const lines = text.replace(/^\uFEFF/, '').split(/\r\n|\n|\r/);
+    const lines = text.replace(/^\uFEFF/, '').split(/\r\n|\n|\r|\u2028|\u2029/);
     lines.forEach((line, i) => {
       if (!line.trim()) return;
-      const k = line.indexOf(sep);
+      let k = line.indexOf(sep), len = sep.length;
+      if (k < 0 && sep === '\t') {
+        const lead = line.match(/^\s*/)[0].length; // 줄 앞 공백은 건너뜀
+        const m = TAB_LIKE.exec(line.slice(lead));
+        if (m) { k = lead + m.index; len = m[0].length; }
+      }
       if (k < 0) { errs.push({ n: i + 1, line, why: 'nosep' }); return; }
       const term = line.slice(0, k).trim().normalize('NFC');
-      const def = line.slice(k + sep.length).trim().normalize('NFC');
+      const def = line.slice(k + len).trim().normalize('NFC');
       if (!term) { errs.push({ n: i + 1, line, why: 'noterm' }); return; }
       if (!def) { errs.push({ n: i + 1, line, why: 'nodef' }); return; }
       rows.push({ term, def });
@@ -684,10 +691,11 @@
       html += `<ul class="errs">${r.errs.slice(0, 20).map(e => `<li><b>${T(`${e.n}번째 줄`, `Line ${e.n}`)}</b> · ${esc(whyText(e.why))}: <code>${show(e.line)}</code></li>`).join('')}${nE > 20 ? `<li>${T(`외 ${nE - 20}줄`, `and ${nE - 20} more`)}</li>` : ''}</ul>`;
       if (impDraft.sep === 'tab' && nE >= nR) {
         const t = impDraft.text;
-        const hint = t.includes(',') ? T('쉼표로 나뉜 것 같아요. 구분자를 "쉼표"로 바꿔 보세요.', 'Looks comma-separated. Try the "Comma" separator.')
+        const commas = r.errs.filter(e => e.line.includes(',')).length;
+        const hint = commas > nE / 2 ? T('쉼표로 나뉜 것 같아요. 구분자를 "쉼표"로 바꿔 보세요.', 'Looks comma-separated. Try the "Comma" separator.')
           : / - /.test(t) ? T('" - "로 나뉜 것 같아요. "직접 입력"에 - 를 넣어 보세요.', 'Looks separated by " - ". Choose "Custom" and type - .')
-          : T('복사하는 중에 탭이 공백으로 바뀌었을 수 있어요. Quizlet 내보내기 화면에서 다시 복사해 보세요.',
-            'Tabs may have turned into spaces while copying. Try copying again from Quizlet\'s export screen.');
+          : T('복사하는 중에 탭이 공백 한 칸으로 바뀐 것 같아요(아이폰에서 자주 생겨요). 단어와 뜻 사이에 " - "를 넣거나, 컴퓨터에서 가져와 보세요.',
+            'Tabs seem to have turned into single spaces while copying (common on iPhone). Put " - " between each term and meaning, or import on a computer.');
         html += `<p class="tip">${hint}</p>`;
       }
     }
