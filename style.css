@@ -278,6 +278,12 @@ td.num { text-align: right; font-variant-numeric: tabular-nums; white-space: now
 .opt.right { border-color: var(--good); background: var(--good-bg); color: var(--good); font-weight: 700; }
 .opt.wrong { border-color: var(--bad); background: var(--bad-bg); color: var(--bad); }
 .opt:disabled { opacity: 1; cursor: default; }
+/* 객관식: 답을 고른 뒤 상자 전체가 "다음 문제" 버튼 */
+.panel.tapnext { cursor: pointer; transition: border-color .15s; }
+.panel.tapnext:hover { border-color: var(--mute); }
+.panel.tapnext .opt:disabled { pointer-events: none; cursor: pointer; } /* 눌러도 상자로 전달되게 */
+.tapnext-row { margin-top: 12px; }
+.tapnext-hint { color: var(--mute); font-size: 14px; }
 
 /* ===== 결과 표시 ===== */
 .fb { border-radius: 14px; padding: 14px 16px; margin-top: 16px; }

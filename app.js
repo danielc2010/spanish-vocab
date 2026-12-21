@@ -717,7 +717,8 @@
     const card = s.cards.find(c => c.id === cq.cardId);
     const done = cq.picked != null;
     const ok = done && cq.opts[cq.picked] === card.def;
-    return `<section class="panel">
+    // 답을 고른 뒤에는 상자 어디를 눌러도 다음 문제로
+    return `<section class="panel${done ? ' tapnext' : ''}"${done ? ' data-act="cnext"' : ''}>
       <div class="toolbar"><span class="qlabel">${T('이 단어의 뜻은?', 'What does this mean?')}</span><span class="count">${T('맞음', 'Right')} ${card.right} · ${T('틀림', 'Wrong')} ${card.wrong}</span></div>
       <div class="prompt" lang="es">${esc(card.term)}</div>
       <div class="opts">${cq.opts.map((o, i) => {
@@ -728,7 +729,8 @@
       }).join('')}</div>
       ${done ? `<div class="fb ${ok ? 'right' : 'wrong'}"><h3>${ok ? T('정답!', 'Correct!') : T('오답', 'Wrong')}</h3>
         ${ok ? '' : `<p><span lang="es">${esc(card.term)}</span> = <b>${esc(card.def)}</b></p>`}</div>
-        <div class="row end" style="margin-top:12px"><button type="button" class="primary" id="nextBtn" data-act="cnext">${T('다음 문제', 'Next question')}</button></div>`
+        <div class="row between tapnext-row"><span class="tapnext-hint">${T('상자 아무 곳이나 누르면 다음 문제로 넘어가요', 'Click anywhere in this box for the next question')}</span>
+        <button type="button" class="primary" id="nextBtn" data-act="cnext">${T('다음 문제', 'Next question')}</button></div>`
         : `<p class="hint" style="margin-top:12px">${T('숫자 키 1~4로도 고를 수 있어요.', 'You can also press 1–4.')}</p>`}
     </section>`;
   }
@@ -737,6 +739,7 @@
     if (!cq || cq.none || cq.picked != null || !s) return;
     const card = s.cards.find(c => c.id === cq.cardId);
     cq.picked = i;
+    cq.pickedAt = Date.now();
     record(card, cq.opts[i] === card.def ? 'right' : 'wrong');
     render();
     const nb = $('#nextBtn'); if (nb) nb.focus();
@@ -1151,7 +1154,11 @@
       case 'fcyes': fcMark('right'); break;
       case 'fcno': fcMark('wrong'); break;
       case 'pick': choosePick(+b.dataset.i); break;
-      case 'cnext': if (s) { newChoice(s); render(); } break;
+      case 'cnext':
+        // 답을 고르자마자 한 번 더 누른 클릭(더블클릭)은 무시해서 결과를 볼 시간을 줌
+        if (b.tagName === 'SECTION' && cq && Date.now() - (cq.pickedAt || 0) < 400) break;
+        if (s) { newChoice(s); render(); }
+        break;
       case 'tnext': if (s) { newType(s, tab); render(); } break;
       case 'tdir':
         if (db.settings.typeDir === b.dataset.v) break;
