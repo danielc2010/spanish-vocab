@@ -110,7 +110,7 @@
   ].join('\n');
 
   // 교과서 페이지: 외모 · 성격 · 음악 · 가족
-  const SAMPLE2_NAME = 'Aspecto, carácter, música, familia';
+  const SAMPLE2_NAME = 'Spanish 1 Unit 5 Vocab';
   const SAMPLE2 = [
     // ASPECTO FÍSICO
     'un chico / una chica\tboy / girl',
@@ -252,6 +252,8 @@
     db.builtins.push(b.key);
     if (!db.current) db.current = s.id;
   });
+  // 예전 이름으로 저장된 기본 단어장은 새 이름으로 바꿈 (단어·기록은 그대로)
+  db.sets.forEach(s => { if (s.name === 'Aspecto, carácter, música, familia') s.name = SAMPLE2_NAME; });
   fixUp(db);
 
   let warnedStorage = false;
