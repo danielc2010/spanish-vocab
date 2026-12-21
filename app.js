@@ -109,6 +109,95 @@
     'preferir\tto prefer'
   ].join('\n');
 
+  // 교과서 페이지: 외모 · 성격 · 음악 · 가족
+  const SAMPLE2_NAME = 'Aspecto, carácter, música, familia';
+  const SAMPLE2 = [
+    // ASPECTO FÍSICO
+    'un chico / una chica\tboy / girl',
+    'un hombre\tman',
+    'una mujer\twoman',
+    'una persona\tperson',
+    'bastante\tquite',
+    'un poco\ta little (only with negative adjectives)',
+    'guapo/a\tgood-looking',
+    'feo/a\tugly',
+    'alto/a\ttall',
+    'bajo/a\tshort (height)',
+    'delgado/a\tthin',
+    'gordo/a\tfat',
+    'normal\taverage / normal',
+    'moreno/a\tdark-haired',
+    'rubio/a\tblond',
+    'castaño/a\tbrown-haired',
+    'calvo/a\tbald',
+    'tiene\the/she has',
+    'el pelo\thair',
+    'la barba\tbeard',
+    'el bigote\tmoustache',
+    'los ojos\teyes',
+    'corto\tshort (hair)',
+    'largo\tlong',
+    'liso\tstraight (hair)',
+    'rizado\tcurly',
+    'Tiene el pelo rubio.\tHe/She has blond hair.',
+    // CARÁCTER
+    'parece\the/she seems',
+    'divertido/a\tfun',
+    'aburrido/a\tboring',
+    'abierto/a\topen / outgoing',
+    'cerrado/a\treserved',
+    'serio/a\tserious',
+    'simpático/a\tnice / friendly',
+    'tímido/a\tshy',
+    'inteligente\tintelligent',
+    'alegre\tcheerful',
+    'agradable\tpleasant',
+    'sociable\tsociable',
+    'interesante\tinteresting',
+    '¿Qué tal la nueva profesora?\tWhat is the new teacher like?',
+    'Parece bastante interesante.\tShe seems quite interesting.',
+    // LA MÚSICA
+    'la música\tmusic',
+    'el músico / la música\tmusician',
+    'cantante\tsinger',
+    'bailarín/a\tdancer',
+    'compositor/a\tcomposer',
+    'música electrónica\telectronic music',
+    'música clásica\tclassical music',
+    'el grupo de música\tband',
+    'escuchar música\tto listen to music',
+    'bailar\tto dance',
+    'ir a conciertos\tto go to concerts',
+    'ir a festivales\tto go to festivals',
+    'escuchar música en vivo\tto listen to live music',
+    'tocar un instrumento\tto play an instrument',
+    'ir a karaokes\tto go to karaoke',
+    // LA FAMILIA
+    'los padres\tparents',
+    'el padre\tfather',
+    'la madre\tmother',
+    'los hijos\tchildren (sons and daughters)',
+    'el hijo\tson',
+    'la hija\tdaughter',
+    'los abuelos\tgrandparents',
+    'el abuelo\tgrandfather',
+    'la abuela\tgrandmother',
+    'los hermanos\tsiblings',
+    'el hermano\tbrother',
+    'la hermana\tsister',
+    'el exmarido\tex-husband',
+    'la exmujer\tex-wife',
+    'el novio / la novia\tboyfriend / girlfriend',
+    'el compañero / la compañera\tpartner',
+    'la pareja\tpartner / couple'
+  ].join('\n');
+
+  // 기본 단어장 목록. id는 한 번 넣은 단어장을 다시 넣지 않으려고 씀 (지운 단어장은 되살리지 않음)
+  const BUILTINS = [
+    { key: 'unit4', name: SAMPLE_NAME, text: SAMPLE },
+    { key: 'descr-music-family', name: SAMPLE2_NAME, text: SAMPLE2 }
+  ];
+
   /* ================= 가져오기 파서 ================= */
   // 한 줄 = 카드 하나, 줄마다 "첫 번째" 구분자에서만 나눔 (뜻 안의 쉼표는 그대로 유지)
   // 오류 이유는 코드(nosep/noterm/nodef)로 저장하고, 보여줄 때 번역
@@ -152,11 +241,17 @@
   }
 
   let db = load();
-  if (!db) {
-    const r = parse(SAMPLE, '\t');
-    const s = { id: uid(), name: SAMPLE_NAME, cards: r.rows.map(x => makeCard(x.term, x.def)), created: Date.now() };
-    db = { sets: [s], current: s.id, daily: {}, settings: {} };
-  }
+  if (!db) db = { sets: [], current: null, daily: {}, settings: {}, builtins: [] };
+  // 예전부터 쓰던 사람은 첫 기본 단어장(Unit 4)을 이미 받았거나 직접 가져왔으니 다시 넣지 않음
+  if (!db.builtins) db.builtins = ['unit4'];
+  // 아직 받지 않은 기본 단어장을 추가
+  BUILTINS.forEach(b => {
+    if (db.builtins.includes(b.key)) return;
+    const s = { id: uid(), name: b.name, cards: parse(b.text, '\t').rows.map(x => makeCard(x.term, x.def)), created: Date.now() };
+    db.sets.push(s);
+    db.builtins.push(b.key);
+    if (!db.current) db.current = s.id;
+  });
   fixUp(db);
 
   let warnedStorage = false;
@@ -406,6 +501,7 @@
     if (/^s/i.test(suf) || !/[aeiouáéíóú]$/i.test(w)) out.push(w + suf);  // rosa/s → rosas, azul/es → azules
     if (/[aeiouáéíóú]$/i.test(w)) out.push(w.slice(0, -1) + suf);         // blanco/a → blanca
     if (/[oó]n$/i.test(w) && /^o/i.test(suf)) out.push(w.slice(0, -2) + suf); // marrón/ones → marrones
+    if (/[áéíóú]n$/i.test(w) && /^a/i.test(suf)) out.push(strip(w) + suf);     // bailarín/a → bailarina
     return out;
   }
   function variants(term) {

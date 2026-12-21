@@ -8,7 +8,11 @@ Quizlet에서 내보낸 단어를 붙여넣어 스페인어 단어를 외우는 
 1. `index.html`, `style.css`, `app.js` 세 파일을 같은 폴더에 둡니다.
 2. `index.html`을 더블클릭해서 브라우저(Chrome, Edge, Safari, Firefox)로 엽니다.
 
-끝입니다. 처음 열면 기본 단어장 **Unit 4: colores, números, ropa**(색깔·숫자·옷 79단어)가 들어 있습니다. 기본 단어장은 `app.js` 위쪽의 `SAMPLE` 목록에서 바꿀 수 있습니다.
+끝입니다. 처음 열면 기본 단어장 두 개가 들어 있습니다.
+- **Unit 4: colores, números, ropa** (색깔·숫자·옷)
+- **Aspecto, carácter, música, familia** (외모·성격·음악·가족)
+
+기본 단어장은 `app.js` 위쪽의 `SAMPLE`, `SAMPLE2` 목록과 `BUILTINS`에 있습니다. `BUILTINS`에 새 단어장을 넣으면 이미 사이트를 쓰던 사람에게도 다음에 열 때 한 번 추가됩니다. 지운 기본 단어장은 다시 생기지 않습니다.
 
 오른쪽 위의 **한국어 / English** 버튼으로 화면 언어를 바꿀 수 있습니다(선택한 언어는 저장됩니다). 단어장 이름과 단어 내용은 바뀌지 않습니다.
 
