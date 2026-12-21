@@ -112,12 +112,60 @@
     if (!seen(c)) return 2;
     return Math.max(1, 1 + c.wrong * 2 + c.almost - c.right);
   }
-  function pick(pool, avoidId) {
+  function pick(pool, avoidId, wf) {
+    wf = wf || weight;
     const p = pool.length > 1 ? pool.filter(c => c.id !== avoidId) : pool;
-    const total = p.reduce((a, c) => a + weight(c), 0);
+    const total = p.reduce((a, c) => a + wf(c), 0);
     let r = Math.random() * total;
-    for (const c of p) { r -= weight(c); if (r < 0) return c; }
+    for (const c of p) { r -= wf(c); if (r < 0) return c; }
     return p[p.length - 1];
+  }
+
+  /* ----- 직접 입력 전용 출제 순서 -----
+     카드마다 typing 기록을 따로 둠: tStreak(연속 정답 수), tAt(마지막으로 나온 문제 번호), tLast(마지막 결과).
+     db.tTurn은 직접 입력/오답 복습에서 푼 문제 수. */
+  const MISS_GAP = 3;       // 틀린 단어: 3문제 뒤에 다시
+  const ONCE_GAP = 10;      // 한 번 맞힌 단어: 10문제 뒤부터 복습
+  const learnedGap = n => 30 * Math.pow(2, n - 2); // 연속 2번: 30문제 뒤, 3번: 60, 4번: 120 …
+  const MISS_SHARE = 0.5;   // 다시 낼 틀린 단어가 있으면 절반은 그 단어
+  const NEW_SHARE = 0.75;   // 나머지 중 3/4은 새 단어, 1/4은 복습
+  function typeState(c) {
+    if (c.tStreak != null) return { streak: c.tStreak, at: c.tAt, last: c.tLast };
+    // 예전 기록만 있는 카드: 마지막이 맞음이면 한 번 맞힌 걸로 봄, 언제 나왔는지는 모름(오래 전)
+    if (!seen(c)) return null;
+    return { streak: c.last === 'right' ? 1 : 0, at: -Infinity, last: c.last };
+  }
+  // 단어 상태: kind = 'new' | 'miss' | 'once' | 'learned', due = 다시 낼 때가 됐는지, over = 기다린 비율
+  function typeDue(c) {
+    const st = typeState(c);
+    if (!st) return { kind: 'new', due: true, over: 1 };
+    const gap = (db.tTurn || 0) - st.at;
+    const kind = st.last !== 'right' || st.streak === 0 ? 'miss' : st.streak === 1 ? 'once' : 'learned';
+    const need = kind === 'miss' ? MISS_GAP : kind === 'once' ? ONCE_GAP : learnedGap(st.streak);
+    return { kind, due: gap >= need, over: gap / need };
+  }
+  function pickType(pool, avoidId) {
+    const p = pool.length > 1 ? pool.filter(c => c.id !== avoidId) : pool;
+    const info = new Map(p.map(c => [c, typeDue(c)]));
+    const of = f => p.filter(c => { const d = info.get(c); return d.due && f(d.kind); });
+    const miss = of(k => k === 'miss'), fresh = of(k => k === 'new'), recap = of(k => k === 'once' || k === 'learned');
+    // 틀린 단어는 많이 틀린 것부터, 복습은 한 번 맞힌 단어가 연속 정답 단어보다 3배 자주
+    const fromMiss = () => pick(miss, null, c => 1 + c.wrong + c.almost);
+    const fromRecap = () => pick(recap, null, c => info.get(c).kind === 'once' ? 3 : 1);
+    const fromFresh = () => fresh[Math.floor(Math.random() * fresh.length)];
+    if (miss.length && (Math.random() < MISS_SHARE || (!fresh.length && !recap.length))) return fromMiss();
+    if (fresh.length && recap.length) return Math.random() < NEW_SHARE ? fromFresh() : fromRecap();
+    if (fresh.length) return fromFresh();
+    if (recap.length) return fromRecap();
+    // 모두 아직 때가 아니면(작은 단어장) 가장 오래 기다린 단어
+    return p.reduce((best, c) => info.get(c).over > info.get(best).over ? c : best, p[0]);
+  }
+  function recordType(card, r) {
+    db.tTurn = (db.tTurn || 0) + 1;
+    const prev = typeState(card);
+    card.tStreak = r === 'right' ? ((prev && prev.last === 'right') ? prev.streak : 0) + 1 : 0;
+    card.tAt = db.tTurn;
+    card.tLast = r;
   }
 
   /* ================= 악센트 사전 (자동 고침용) ================= */
@@ -646,7 +694,7 @@
     const pool = poolFor(s, mode);
     const prev = tq[mode];
     if (!pool.length) { tq[mode] = { setId: s.id, empty: true }; return; }
-    const card = pick(pool, prev && prev.cardId);
+    const card = pickType(pool, prev && prev.cardId);
     tq[mode] = { setId: s.id, cardId: card.id, input: '', result: null, fixes: [], ignored: [] };
   }
 
@@ -833,7 +881,8 @@
           ({ r, why } = rev ? grade(inp.value, card.def, 'def') : grade(inp.value, card.term, 'es'));
         }
         t.result = { r, why, input: skip ? '' : inp.value, fixes: r === 'right' ? t.fixes.slice() : [] };
-        record(card, r);
+        recordType(card, r);
+        record(card, r); // record()가 저장함
         render();
         const nb = $('#nextBtn'); if (nb) nb.focus();
       }
@@ -986,7 +1035,7 @@
           ok: T('초기화', 'Reset'), danger: true
         });
         if (!yes) break;
-        s.cards.forEach(c => { c.right = 0; c.wrong = 0; c.almost = 0; c.last = null; });
+        s.cards.forEach(c => { c.right = 0; c.wrong = 0; c.almost = 0; c.last = null; delete c.tStreak; delete c.tAt; delete c.tLast; });
         save(); render(); toast(T('기록을 초기화했어요', 'Progress reset'));
         break;
       }
