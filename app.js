@@ -325,10 +325,10 @@
 
   const cur = () => db.sets.find(s => s.id === db.current) || db.sets[0] || null;
   const mastered = c => c.right >= 2 && c.right > c.wrong;
-  const seen = c => c.right + c.wrong + c.almost > 0;
+  const seen = c => c.right + c.wrong + c.almost + (c.half || 0) > 0; // half: 반만 앎 (예전 기록에는 없음)
 
   function record(card, result) {
-    card[result]++;
+    card[result] = (card[result] || 0) + 1;
     card.last = result;
     const t = today();
     db.daily[t] = (db.daily[t] || 0) + 1;
@@ -339,7 +339,7 @@
   // 많이 틀린 단어일수록 자주 나오게 하는 가중치
   function weight(c) {
     if (!seen(c)) return 2;
-    return Math.max(1, 1 + c.wrong * 2 + c.almost - c.right);
+    return Math.max(1, 1 + c.wrong * 2 + c.almost + (c.half || 0) - c.right);
   }
   function pick(pool, avoidId, wf) {
     wf = wf || weight;
@@ -354,9 +354,11 @@
      카드마다 typing 기록을 따로 둠: tStreak(연속 정답 수), tAt(마지막으로 나온 문제 번호), tLast(마지막 결과).
      db.tTurn은 직접 입력/오답 복습에서 푼 문제 수. */
   const MISS_GAP = 3;       // 틀린 단어: 3문제 뒤에 다시
+  const HALF_GAP = 6;       // 반만 아는 단어: 6문제 뒤에 다시
   const ONCE_GAP = 10;      // 한 번 맞힌 단어: 10문제 뒤부터 복습
   const learnedGap = n => 30 * Math.pow(2, n - 2); // 연속 2번: 30문제 뒤, 3번: 60, 4번: 120 …
   const MISS_SHARE = 0.5;   // 다시 낼 틀린 단어가 있으면 절반은 그 단어
+  const HALF_SHARE = 0.35;  // 남은 문제 중 다시 낼 '반만 아는' 단어의 비율
   const NEW_SHARE = 0.75;   // 나머지 중 3/4은 새 단어, 1/4은 복습
   function typeState(c) {
     if (c.tStreak != null) return { streak: c.tStreak, at: c.tAt, last: c.tLast };
@@ -369,20 +371,23 @@
     const st = typeState(c);
     if (!st) return { kind: 'new', due: true, over: 1 };
     const gap = (db.tTurn || 0) - st.at;
-    const kind = st.last !== 'right' || st.streak === 0 ? 'miss' : st.streak === 1 ? 'once' : 'learned';
-    const need = kind === 'miss' ? MISS_GAP : kind === 'once' ? ONCE_GAP : learnedGap(st.streak);
+    const kind = st.last === 'half' ? 'half' : st.last !== 'right' || st.streak === 0 ? 'miss' : st.streak === 1 ? 'once' : 'learned';
+    const need = kind === 'miss' ? MISS_GAP : kind === 'half' ? HALF_GAP : kind === 'once' ? ONCE_GAP : learnedGap(st.streak);
     return { kind, due: gap >= need, over: gap / need };
   }
   function pickType(pool, avoidId) {
     const p = pool.length > 1 ? pool.filter(c => c.id !== avoidId) : pool;
     const info = new Map(p.map(c => [c, typeDue(c)]));
     const of = f => p.filter(c => { const d = info.get(c); return d.due && f(d.kind); });
-    const miss = of(k => k === 'miss'), fresh = of(k => k === 'new'), recap = of(k => k === 'once' || k === 'learned');
+    const miss = of(k => k === 'miss'), half = of(k => k === 'half'), fresh = of(k => k === 'new'), recap = of(k => k === 'once' || k === 'learned');
     // 틀린 단어는 많이 틀린 것부터, 복습은 한 번 맞힌 단어가 연속 정답 단어보다 3배 자주
     const fromMiss = () => pick(miss, null, c => 1 + c.wrong + c.almost);
     const fromRecap = () => pick(recap, null, c => info.get(c).kind === 'once' ? 3 : 1);
     const fromFresh = () => fresh[Math.floor(Math.random() * fresh.length)];
-    if (miss.length && (Math.random() < MISS_SHARE || (!fresh.length && !recap.length))) return fromMiss();
+    // 새 단어도 복습할 단어도 없으면 틀린 단어를 반만 아는 단어보다 2배 자주
+    if (!fresh.length && !recap.length && (miss.length || half.length)) return pick(miss.concat(half), null, c => info.get(c).kind === 'miss' ? 2 : 1);
+    if (miss.length && Math.random() < MISS_SHARE) return fromMiss();
+    if (half.length && Math.random() < HALF_SHARE) return pick(half, null, () => 1);
     if (fresh.length && recap.length) return Math.random() < NEW_SHARE ? fromFresh() : fromRecap();
     if (fresh.length) return fromFresh();
     if (recap.length) return fromRecap();
@@ -590,7 +595,7 @@
     return { arts: m[1].split('/').map(a => a.trim()), rest: s.slice(m[0].length) };
   }
   // dir: 'es' = 스페인어로 답하기, 'def' = 뜻으로 답하기
-  // 돌려주는 값: { r: 'right'|'almost'|'wrong', why: ''|'accent'|'article' }
+  // 돌려주는 값: { r: 'right'|'almost'|'half'|'wrong', why: ''|'accent'|'article'|'part' }
   function grade(input, term, dir) {
     dir = dir || 'es';
     const lang = dir === 'es' ? 'es' : 'en';
@@ -616,7 +621,23 @@
     const wrongArt = lang === 'es' && xi.arts.length && arts.size && !xi.arts.some(a => arts.has(a));
     if (has(x) || has(xi.rest)) return wrongArt && !has(x) ? { r: 'almost', why: 'article' } : { r: 'right', why: '' };
     if (lang === 'es' && (hasLoose(x) || hasLoose(xi.rest))) return { r: 'almost', why: wrongArt ? 'article' : 'accent' };
+    if (isPart(xi.rest, pieces, lang)) return { r: 'half', why: 'part' }; // 맞음도 틀림도 아님
     return { r: 'wrong', why: '' };
+  }
+  // 여러 단어로 된 정답의 일부만 쓴 경우 (ver series → series)는 "반만 앎". 이어진 낱말만 인정하고,
+  // 작은 말(de, a, to …)만 쓴 것과 괄호 속 설명은 제외
+  const SMALL = {
+    es: 'el la los las un una unos unas de del a al en con por para que y o se me te nos os le les lo su sus mi tu',
+    en: 'a an the to of in on at for from with and or be is my your his her one some'
+  };
+  function isPart(typed, pieces, lang) {
+    const small = SMALL[lang].split(' '), words = strip(typed).split(' ');
+    if (words.every(w => small.includes(w))) return false;
+    const sought = ' ' + words.join(' ') + ' ';
+    return pieces.some(p => variants(p.replace(/\([^)]*\)/g, ' ')).some(v => {
+      const full = strip(v);
+      return full.split(' ').length > words.length && (' ' + full + ' ').includes(sought);
+    }));
   }
   buildDict(); // variants()를 쓰므로 채점 코드 다음에 실행
   // 악센트가 있는 글자에 표시
@@ -922,6 +943,7 @@
     <button type="button" class="primary" data-act="tab" data-tab="import">${T('단어 가져오기', 'Import words')}</button></section>`;
 
   function statusOf(c) {
+    if (c.last === 'half') return `<span class="st learn">${T('반만 앎', 'Half known')}</span>`;
     if (mastered(c)) return `<span class="st done">${T('익힘', 'Learned')}</span>`;
     if (seen(c)) return `<span class="st learn">${T('학습 중', 'Learning')}</span>`;
     return `<span class="st new">${T('새 단어', 'New')}</span>`;
@@ -949,7 +971,7 @@
 
     let detail = '';
     if (s) {
-      const rows = s.cards.slice().sort((a, b) => (b.wrong + b.almost - b.right) - (a.wrong + a.almost - a.right));
+      const rows = s.cards.slice().sort((a, b) => (b.wrong + b.almost + (b.half || 0) - b.right) - (a.wrong + a.almost + (a.half || 0) - a.right));
       detail = `<section class="panel">
         <div class="row between"><h2><button type="button" class="titlebtn" data-act="inlineRename" data-id="${esc(s.id)}" title="${T('눌러서 이름 바꾸기', 'Click to rename')}">${esc(s.name)}<span class="pen">${T('이름 수정', 'Edit name')}</span></button></h2>
           <button type="button" class="link" data-act="reset" data-id="${esc(s.id)}">${T('학습 기록 초기화', 'Reset progress')}</button></div>
@@ -1152,7 +1174,7 @@
     const c = fcCard(s);
     const termFront = db.settings.flashFront === 'term';
     const F = termFront ? c.term : c.def, B = termFront ? c.def : c.term;
-    const last = c.last === 'right' ? T('지난번: 알아요', 'Last time: knew it') : c.last ? T('지난번: 몰라요', "Last time: didn't know") : '';
+    const last = c.last === 'right' ? T('지난번: 알아요', 'Last time: knew it') : c.last === 'half' ? T('지난번: 반만 알아요', 'Last time: half knew it') : c.last ? T('지난번: 몰라요', "Last time: didn't know") : '';
     const m = s.cards.filter(mastered).length;
     const es = T('스페인어', 'Spanish'), mean = T('뜻', 'Meaning');
     const enter = fcEnter ? ' enter' : '';
@@ -1261,7 +1283,7 @@
   }
 
   /* ---------- 직접 입력 / 오답 복습 ---------- */
-  const poolFor = (s, mode) => mode === 'review' ? s.cards.filter(c => c.last === 'wrong' || c.last === 'almost') : s.cards;
+  const poolFor = (s, mode) => mode === 'review' ? s.cards.filter(c => c.last === 'wrong' || c.last === 'almost' || c.last === 'half') : s.cards;
 
   function newType(s, mode) {
     const pool = poolFor(s, mode);
@@ -1278,8 +1300,8 @@
     }
     if (t.empty) {
       return `<section class="panel empty"><h2>${T('복습할 단어가 없어요', 'Nothing to review')}</h2>
-        <p class="muted">${T('틀리거나 "거의 맞음"이 나온 단어가 여기에 모여요. 다시 맞히면 목록에서 빠져요.',
-          'Words you get wrong or "almost" right collect here. They leave the list once you get them right.')}</p>
+        <p class="muted">${T('틀리거나 "거의 맞음", "반만 앎"이 나온 단어가 여기에 모여요. 다시 맞히면 목록에서 빠져요.',
+          'Words you get wrong, "almost" right or only half know collect here. They leave the list once you get them right.')}</p>
         <button type="button" class="primary" data-act="tab" data-tab="type">${T('직접 입력 퀴즈 하러 가기', 'Go to the typing quiz')}</button></section>`;
     }
     const card = s.cards.find(c => c.id === t.cardId);
@@ -1307,6 +1329,8 @@
       else if (R.r === 'almost' && R.why === 'article') fb = `<div class="fb almost"><h3>${T('거의 맞음 · 관사를 확인하세요', 'Almost · check the article')}</h3>
           <p class="ans" lang="es">${esc(A)}</p><p>${mine}: <span lang="es">${esc(R.input)}</span></p>
           <p class="mini">${T('관사(el, la, un, una…)는 안 써도 되지만, 쓴다면 맞는 걸 써야 해요.', 'You can leave out the article (el, la, un, una…), but if you write one it has to be the right one.')}</p></div>`;
+      else if (R.r === 'half') fb = `<div class="fb almost"><h3>${T('반만 앎 · 전체를 써 보세요', 'Half known · type the whole phrase')}</h3>
+          <p class="ans"${aLang}>${esc(A)}</p><p>${mine}: <span${rev ? '' : ' lang="es"'}>${esc(R.input)}</span></p></div>`;
       else if (R.r === 'almost') fb = `<div class="fb almost"><h3>${T('거의 맞음 · 악센트를 확인하세요', 'Almost · check the accents')}</h3>
           <p class="ans" lang="es">${markAccents(A)}</p><p>${mine}: <span lang="es">${esc(R.input)}</span></p></div>`;
       else fb = `<div class="fb wrong"><h3>${R.input ? T('오답', 'Wrong') : T('정답은 이거예요', "Here's the answer")}</h3>
@@ -1688,7 +1712,7 @@
           ok: T('초기화', 'Reset'), danger: true
         });
         if (!yes) break;
-        s.cards.forEach(c => { c.right = 0; c.wrong = 0; c.almost = 0; c.last = null; delete c.tStreak; delete c.tAt; delete c.tLast; });
+        s.cards.forEach(c => { c.right = 0; c.wrong = 0; c.almost = 0; delete c.half; c.last = null; delete c.tStreak; delete c.tAt; delete c.tLast; });
         save(); render(); toast(T('기록을 초기화했어요', 'Progress reset'));
         break;
       }
