@@ -816,6 +816,35 @@
     }
     gram = { key, order, n: 0, picked: null, score: 0 };
   }
+  // 아직 안 배운 단어: 기본 단어장에 처음 나오는 과가 지금 과보다 뒤이거나, 어디에도 없는 단어
+  let firstUnit = null; // 단어 → 처음 나오는 과 (과정 * 100 + 과)
+  function learnedBy(word, no) {
+    if (!firstUnit) {
+      firstUnit = new Map();
+      BUILTINS.slice().sort((a, b) => unitNo(a) - unitNo(b)).forEach(b => parse(b.text, '\t').rows.forEach(r => {
+        r.term.toLowerCase().split(/[^a-záéíóúüñ\/]+/).forEach(t => {
+          const [base, suffix] = t.split('/'); // blanco/a → blanco, blanca
+          if (!base) return;
+          (suffix === 'a' ? [base, base.replace(/o$/, '') + 'a'] : [base]).forEach(x => { if (!firstUnit.has(x)) firstUnit.set(x, unitNo(b)); });
+        });
+      }));
+    }
+    // 복수형 · 여성형도 같은 단어로 봄
+    return [word, word.replace(/s$/, ''), word.replace(/es$/, ''), word.replace(/a$/, 'o'), word.replace(/as$/, 'o'), word.replace(/os$/, 'o')]
+      .some(f => firstUnit.has(f) && firstUnit.get(f) <= no);
+  }
+  // 문장 속 안 배운 단어의 뜻을 작게 보여 줌. 뜻풀이는 gloss.js
+  function glossNote(text, no) {
+    const gloss = window.GLOSS || {};
+    const words = [...new Set(text.toLowerCase().match(/[a-záéíóúüñ]+/g) || [])]
+      .filter(w => Object.prototype.hasOwnProperty.call(gloss, w) && !learnedBy(w, no));
+    if (!words.length) return '';
+    const items = words.map(w => {
+      const [ko, en, label] = gloss[w];
+      return `<span class="gword"><b lang="es">${esc(label || w)}</b> ${esc(T(ko, en))}</span>`;
+    }).join('');
+    return `<p class="gloss"><span>${T('새 단어', 'New words')}</span>${items}</p>`;
+  }
   function viewGrammar() {
     const off = db.settings.hideCourse || 0;
     const topics = (window.GRAMMAR || []).filter(x => (x.c || 1) !== off);
@@ -850,6 +879,7 @@
     return `<section class="panel">${head}
       <div class="toolbar">${back}<span class="muted">${T(topic.ko, topic.en)} · ${gram.n + 1} / ${gram.order.length}</span></div>
       <div class="prompt" lang="es">${esc(text)}</div>
+      ${glossNote(text, (topic.c || 1) * 100 + topic.u)}
       <div class="gopts">${opts}</div>
       ${done ? `<div class="fb ${right ? 'right' : 'wrong'}"><h3>${right ? T('정답!', 'Correct!') : T('오답', 'Wrong')}</h3><p>${esc(T(whyKo, whyEn))}</p></div>
         <div class="row end" style="margin-top:12px"><button type="button" class="primary" data-act="gramnext">${T('다음', 'Next')}</button></div>` : ''}

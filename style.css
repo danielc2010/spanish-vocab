@@ -423,6 +423,8 @@ dialog p:empty { display: none; }
 .menu-sets [aria-current="true"] .muted { color: inherit; }
 .course-hide { display: flex; gap: 8px; }
 .course-hide button { flex: 1; padding: 0 6px; font-size: 13px; color: var(--mute); }
+.gloss { display: flex; flex-wrap: wrap; justify-content: center; gap: 2px 12px; margin: 0 0 14px; font-size: 13px; color: var(--mute); }
+.gloss b { color: var(--ink); }
 .gopts { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .gopts button { min-height: 56px; font-size: 20px; }
 .gopts button.ok { background: var(--good-bg); border-color: var(--good); color: var(--good); opacity: 1; }
