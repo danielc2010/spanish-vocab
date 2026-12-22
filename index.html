@@ -12,7 +12,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;900&display=swap" rel="stylesheet">
   <!-- ?v= : 브라우저에 남은 옛 파일이 새 화면과 섞이지 않게 함. js나 css를 고쳐서 올릴 때는 숫자를 모두 올리기 -->
-  <link rel="stylesheet" href="style.css?v=11">
+  <link rel="stylesheet" href="style.css?v=12">
 </head>
 <body>
   <!-- data-ko / data-en: 화면 언어에 따라 app.js가 글자를 바꿉니다 -->
@@ -66,6 +66,7 @@
       <button type="button" data-act="tab" data-tab="quiz" data-ko="퀴즈" data-en="Quiz">퀴즈</button>
       <button type="button" data-act="tab" data-tab="game" data-ko="게임" data-en="Game">게임</button>
       <button type="button" data-act="tab" data-tab="grammar" data-ko="문법" data-en="Grammar">문법</button>
+      <button type="button" data-act="tab" data-tab="final" id="finalTab" data-ko="기말" data-en="Final" hidden>기말</button>
     </div>
   </nav>
 
@@ -85,12 +86,13 @@
 
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
-  <script src="grammar.js?v=11"></script>
-  <script src="grammar2.js?v=11"></script>
-  <script src="grammar3.js?v=11"></script>
-  <script src="gloss.js?v=11"></script>
-  <script src="units.js?v=11"></script>
-  <script src="units2.js?v=11"></script>
-  <script src="app.js?v=11"></script>
+  <script src="grammar.js?v=12"></script>
+  <script src="grammar2.js?v=12"></script>
+  <script src="grammar3.js?v=12"></script>
+  <script src="gloss.js?v=12"></script>
+  <script src="final1.js?v=12"></script>
+  <script src="units.js?v=12"></script>
+  <script src="units2.js?v=12"></script>
+  <script src="app.js?v=12"></script>
 </body>
 </html>

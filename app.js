@@ -925,12 +925,151 @@
     render();
   }
 
+  /* ================= Spanish 1 Q2 기말 대비 ================= */
+  // final1.js의 2~4과 정리와 문제. Spanish 1을 숨긴 사람에게는 탭이 안 보임. 주제별 최고 점수만 저장 (db.settings.finalBest)
+  const FINAL = window.FINAL;
+  const finShown = () => !!FINAL && db.settings.hideCourse !== 1;
+  const finOpen = new Set(); // 펼쳐 둔 과와 주제
+  let finMode = 'study';     // study: 정리 / practice: 주제별 연습 / exam: 모의고사
+  let fin = null;            // 푸는 중: { id, items, n, log, answered, input, retry }
+  const L = x => Array.isArray(x) ? T(x[0], x[1]) : x;
+  const rich = x => esc(L(x)).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>');
+  const finParts = () => FINAL.units.flatMap(u => u.parts);
+  const wordItem = w => { const [es, en] = w.split('|'); return { p: en, en: true, a: es.split(' / '), show: es }; };
+  const quizItem = q => Array.isArray(q[1])
+    ? { p: q[0], o: q[1], i: q[2], show: q[1][q[2]], why: [q[3], q[4]] }
+    : { p: q[0], a: q[1].split('|'), show: q[1].split('|')[0], why: [q[2], q[3]] };
+  const partItems = part => part.words ? part.words.map(wordItem) : part.quiz.map(quizItem);
+  function verbItems() { // 동사 변화표에서 문제를 만듦 (vos는 뺌)
+    return Object.keys(FINAL.verbs).flatMap(v => FINAL.persons.map((who, i) => ({ who, i })).filter(x => x.who !== 'vos')
+      .map(x => ({ p: x.who + ' · ' + v, a: [FINAL.verbs[v][x.i + 1]], show: FINAL.verbs[v][x.i + 1], why: [v + ' = ' + FINAL.verbs[v][0], v + ' = ' + FINAL.verbs[v][0]] })));
+  }
+  function startFinal(id) {
+    let items;
+    if (id === 'verbs') items = shuffle(verbItems()).slice(0, 20);
+    else if (id === 'exam') { // 과마다 단어 4문제 + 문법 6문제
+      items = FINAL.units.flatMap(u => {
+        const from = (k, n) => shuffle(u.parts.filter(p => p[k]).flatMap(partItems)).slice(0, n);
+        return shuffle(from('words', 4).concat(from('quiz', 6)));
+      });
+    } else {
+      const part = finParts().find(p => p.id === id);
+      if (!part) return;
+      items = shuffle(partItems(part));
+    }
+    fin = { id, items, n: 0, log: [], answered: false, input: '', retry: false };
+  }
+  // 정답 / 악센트나 관사만 다름(almost) / 오답
+  function finGrade(input, answers) {
+    const x = norm(input);
+    if (!x) return { r: 'wrong' };
+    const forms = answers.flatMap(a => {
+      const m = /^(\S+)\/(a|as)$/.exec(a); // rojo/a, doscientos/as
+      return m ? [a, m[1], m[1].replace(/os?$/, '') + m[2]] : [a];
+    }).map(norm);
+    if (forms.includes(x)) return { r: 'right' };
+    if (forms.some(f => strip(f) === strip(x))) return { r: 'almost', why: 'accent' };
+    const noArt = f => f.replace(/^(el|la|los|las) /, '');
+    if (forms.some(f => noArt(f) !== f && strip(noArt(f)) === strip(x))) return { r: 'almost', why: 'article' };
+    return { r: 'wrong' };
+  }
+  const finScore = () => fin.log.reduce((n, x) => n + (x.r === 'right' ? 1 : x.r === 'almost' ? 0.5 : 0), 0);
+  function finAnswer(input, choice) {
+    if (!fin || fin.answered || !fin.items[fin.n]) return;
+    const it = fin.items[fin.n];
+    const g = it.o ? { r: choice === it.i ? 'right' : 'wrong' } : finGrade(input, it.a);
+    fin.log.push({ it, r: g.r, why: g.why, input: it.o ? (choice == null ? '' : it.o[choice]) : input.trim(), choice });
+    fin.answered = true;
+    if (fin.id === 'exam' && !fin.retry) return finNext(); // 모의고사는 끝나고 한꺼번에 채점
+    render();
+    const next = document.querySelector('[data-act="finnext"]');
+    if (next) next.focus({ preventScroll: true });
+  }
+  function finNext() {
+    if (!fin) return;
+    fin.n++; fin.answered = false;
+    if (fin.n >= fin.items.length && !fin.retry) {
+      const best = db.settings.finalBest = db.settings.finalBest || {};
+      best[fin.id] = Math.max(best[fin.id] || 0, Math.round(finScore() / fin.items.length * 100));
+      save();
+    }
+    render();
+    if (fin.n >= fin.items.length) window.scrollTo(0, 0);
+    const inp = $('#finIn');
+    if (inp) inp.focus({ preventScroll: true });
+  }
+  const finWhy = x => x.why === 'accent' ? T('악센트를 확인하세요.', 'Check the accents.') : x.why === 'article' ? T('관사(el / la / los / las)도 같이 쓰세요.', 'Include the article (el / la / los / las).') : '';
+
+  function viewFinalRun(head) {
+    const part = finParts().find(p => p.id === fin.id);
+    const name = part ? L(part.name) : fin.id === 'verbs' ? T('동사 변화', 'Verb forms') : T('모의고사', 'Practice final');
+    const back = `<button type="button" data-act="finback">${T('나가기', 'Exit')}</button>`;
+    const total = fin.items.length;
+    if (fin.n >= total) {
+      const missed = fin.log.filter(x => x.r !== 'right'), pct = Math.round(finScore() / total * 100);
+      const rows = missed.map(x => `<li><p${x.it.en ? '' : ' lang="es"'}>${esc(x.it.p)}</p>
+        <p><b class="finok" lang="es">${esc(x.it.show)}</b> <span class="muted">${T('내 답', 'You')}: ${esc(x.input) || '—'}</span></p>
+        ${finWhy(x) || x.it.why ? `<p class="hint">${esc(finWhy(x) || L(x.it.why))}</p>` : ''}</li>`).join('');
+      return `<section class="panel">${head}
+        <div class="fb ${pct >= 80 ? 'right' : 'almost'}"><h3>${esc(name)}: ${pct}%</h3><p>${finScore()} / ${total}${fin.log.some(x => x.r === 'almost') ? ' · ' + T('악센트나 관사만 틀리면 반 점', 'half a point if only the accent or article is off') : ''}</p></div>
+        ${missed.length ? `<h3 style="margin-top:18px">${T('다시 볼 문제', 'Look at these again')}</h3><ul class="finmiss">${rows}</ul>` : ''}
+        <div class="row between" style="margin-top:12px">${back}<span class="row">${missed.length ? `<button type="button" data-act="finretry">${T('틀린 것만 다시', 'Retry missed')}</button>` : ''}<button type="button" class="primary" data-act="finstart" data-k="${fin.id}">${T('다시 풀기', 'Try again')}</button></span></div></section>`;
+    }
+    const it = fin.items[fin.n], last = fin.answered ? fin.log[fin.log.length - 1] : null;
+    const label = it.en ? T('스페인어로 쓰세요', 'Write it in Spanish') : it.o ? T('알맞은 답을 고르세요', 'Choose the answer') : fin.id === 'verbs' ? T('현재형을 쓰세요', 'Write the present tense') : T('빈칸에 들어갈 말을 쓰세요', 'Type what goes in the blank');
+    const body = it.o
+      ? `<div class="gopts">${it.o.map((o, i) => `<button type="button" lang="es" data-act="finpick" data-i="${i}" class="${last && i === it.i ? 'ok' : last && i === last.choice ? 'no' : ''}"${last ? ' disabled' : ''}>${esc(o)}</button>`).join('')}</div>`
+      : `<form id="finForm" autocomplete="off"><input type="text" id="finIn" class="finin" lang="es" autocapitalize="off" autocorrect="off" spellcheck="false" aria-label="${T('답', 'Answer')}" value="${last ? esc(last.input) : ''}"${last ? ' disabled' : ''}>
+        ${last ? '' : `<div class="accents">${ACCENTS.map(ch => `<button type="button" data-act="finacc" data-ch="${ch}" aria-label="${T(ch + ' 넣기', 'Insert ' + ch)}">${ch}</button>`).join('')}</div>
+        <div class="row between"><button type="button" data-act="finskip">${T('모르겠어요', "I don't know")}</button><button type="submit" class="primary">${T('확인', 'Check')}</button></div>`}</form>`;
+    const fb = !last ? '' : `<div class="fb ${last.r}"><h3>${last.r === 'right' ? T('정답!', 'Correct!') : last.r === 'almost' ? T('거의 맞음', 'Almost') : T('오답', 'Wrong')}</h3>
+        ${last.r === 'right' ? '' : `<p class="ans" lang="es">${esc(it.show)}</p>`}${finWhy(last) ? `<p>${finWhy(last)}</p>` : ''}${it.why ? `<p>${esc(L(it.why))}</p>` : ''}</div>
+      <div class="row end" style="margin-top:12px"><button type="button" class="primary" data-act="finnext">${T('다음', 'Next')}</button></div>`;
+    return `<section class="panel">${head}
+      <div class="toolbar">${back}<span class="muted">${esc(name)} · ${fin.n + 1} / ${total}</span></div>
+      <span class="qlabel">${label}</span><div class="prompt finprompt"${it.en ? '' : ' lang="es"'}>${esc(it.p)}</div>${body}${fb}</section>`;
+  }
+
+  function viewFinal() {
+    const head = `<h2>${T('Spanish 1 Q2 기말 대비', 'Spanish 1 Q2 Final')}</h2>`;
+    if (fin) return viewFinalRun(head);
+    const seg = (v, label) => `<button type="button" data-act="finmode" data-v="${v}" aria-pressed="${finMode === v}">${label}</button>`;
+    const nav = `${head}<p class="hint">${T('시험 범위: 2과, 3과, 4과', 'Covers Units 2, 3 and 4')}</p>
+      <div class="seg finnav">${seg('study', T('정리', 'Study'))}${seg('practice', T('연습', 'Practice'))}${seg('exam', T('모의고사', 'Practice final'))}</div>`;
+    const bestOf = id => (db.settings.finalBest || {})[id];
+    const best = id => bestOf(id) == null ? '' : ` <span class="st ${bestOf(id) >= 80 ? 'done' : 'learn'}">${T('최고', 'Best')} ${bestOf(id)}%</span>`;
+    if (finMode === 'exam') {
+      return `<section class="panel">${nav}<p style="margin-top:16px">${T('30문제: 과마다 단어 4개와 문법 6개가 매번 새로 섞여 나와요. 채점은 다 푼 뒤에 해요.', '30 questions: 4 vocab and 6 grammar from each unit, mixed fresh every time. You see your score and mistakes at the end.')}</p>
+        <div class="row"><button type="button" class="primary" data-act="finstart" data-k="exam">${T('시작', 'Start')}</button>${best('exam')}</div></section>`;
+    }
+    const table = t => `<div class="scroll"><table class="fintable"><thead><tr>${t.head.map(h => `<th>${rich(h)}</th>`).join('')}</tr></thead><tbody>${t.rows.map(r => `<tr>${r.map(c => `<td>${rich(c)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+    const study = p => `<div class="finbody">${(p.notes || []).map(n => `<p>${rich(n)}</p>`).join('')}${p.table ? table(p.table) : ''}
+      ${p.words ? `<label class="switch"><input type="checkbox" data-fincover> ${T('스페인어 가리기 (누르면 보여요)', 'Cover the Spanish (tap to peek)')}</label>
+        <div class="finwords">${p.words.map(w => { const [es, en] = w.split('|'); return `<div><button type="button" class="peek" lang="es" data-act="finpeek">${esc(es)}</button><span>${esc(en)}</span></div>`; }).join('')}</div>` : ''}
+      <button type="button" class="primary" data-act="finstart" data-k="${p.id}">${T('이 주제 연습하기', 'Practice this topic')}</button></div>`;
+    const units = FINAL.units.map(u => {
+      const uid = finMode + u.u, open = finOpen.has(uid);
+      const list = u.parts.map(p => {
+        if (finMode === 'practice') return `<button type="button" data-act="finstart" data-k="${p.id}">${esc(L(p.name))} <span class="muted">${partItems(p).length}</span>${best(p.id)}</button>`;
+        const on = finOpen.has(p.id);
+        return `<div><button type="button" class="gunit finpart" data-act="fintoggle" data-v="${p.id}" aria-expanded="${on}"><span>${esc(L(p.name))}</span></button>${on ? study(p) : ''}</div>`;
+      }).join('');
+      const write = finMode === 'practice' ? `<div class="finbody"><b>${T('직접 써 보기', 'Write your own')}</b>${u.write.map(w => `<details><summary>${esc(L(w[0]))}</summary><p lang="es">${T('예시', 'Sample')}: ${esc(w[1])}</p></details>`).join('')}</div>` : '';
+      return `<div><button type="button" class="gunit" data-act="fintoggle" data-v="${uid}" aria-expanded="${open}"><span>${T(u.u + '과', 'Unit ' + u.u)}</span><span class="muted fintitle" lang="es">${esc(u.title)}</span></button>${open ? `<div class="gtopics">${list}${write}</div>` : ''}</div>`;
+    }).join('');
+    const verbs = finMode === 'practice' ? `<div class="gtopics finverbs"><button type="button" data-act="finstart" data-k="verbs">${T('동사 변화 (2~4과 전체)', 'Verb forms (all units)')} <span class="muted">20</span>${best('verbs')}</button></div>` : '';
+    return `<section class="panel">${nav}<div class="gunits">${units}${verbs}</div></section>`;
+  }
+
   function render() {
     applyStatic();
+    // 기말 탭은 Spanish 1을 숨기면 사라짐. 그 화면에 있었으면 문법으로
+    $('#finalTab').hidden = !finShown();
+    if (tab === 'final' && !finShown()) { tab = 'grammar'; db.settings.tab = tab; fin = null; }
     // 고른 단어장이 숨긴 과정이면 보이는 단어장으로 옮김
     if (cur() && isHidden(cur())) {
       const next = db.sets.find(x => courseOfSet(x) && !isHidden(x)) || db.sets.find(x => !isHidden(x));
-      if (next) { db.current = next.id; save(); }
+      if (next) db.current = next.id; // 여기서 저장하지 않음: 다른 탭의 새 설정을 옛 값으로 덮어쓰지 않게
     }
     renderHeader();
     spell = null;
@@ -939,6 +1078,7 @@
     if (tab === 'sets') html = viewSets();
     else if (tab === 'import') html = viewImport();
     else if (tab === 'grammar') html = viewGrammar();
+    else if (tab === 'final') html = viewFinal();
     else if (!s) html = noSet();
     else if (!s.cards.length) html = `<section class="panel empty"><p>${T('이 단어장에는 카드가 없어요.', 'This set has no cards.')}</p></section>`;
     else if (tab === 'flash') html = viewFlash(s);
@@ -1611,12 +1751,39 @@
         tab = b.dataset.tab === 'quiz' ? (db.settings.quiz || 'choice') : b.dataset.tab;
         if (QUIZ.includes(tab)) db.settings.quiz = tab;
         if ($('#menu').open) $('#menu').close();
-        db.settings.tab = tab; game = null; gram = null; save(); render(); window.scrollTo(0, 0); break;
+        db.settings.tab = tab; game = null; gram = null; fin = null; save(); render(); window.scrollTo(0, 0); break;
       case 'menu': if ($('#menu').showModal) $('#menu').showModal(); else $('#menu').setAttribute('open', ''); break;
       case 'menuclose': $('#menu').close(); break;
       case 'gtile': gameTap(+b.dataset.i); break;
       case 'gnew': game = null; render(); break;
       case 'gmode': db.settings.gameMode = b.dataset.v; save(); game = null; render(); break;
+      case 'finmode': finMode = b.dataset.v; render(); break;
+      case 'fintoggle': {
+        const id = b.dataset.v;
+        if (!finOpen.delete(id)) finOpen.add(id);
+        render();
+        const again = document.querySelector(`[data-act="fintoggle"][data-v="${id}"]`);
+        if (again) again.focus({ preventScroll: true });
+        break;
+      }
+      case 'finpeek': b.classList.toggle('show'); break;
+      case 'finstart': {
+        startFinal(b.dataset.k); render(); window.scrollTo(0, 0);
+        const i = $('#finIn'); if (i) i.focus({ preventScroll: true });
+        break;
+      }
+      case 'finretry':
+        if (fin) { fin = { id: fin.id, items: shuffle(fin.log.filter(x => x.r !== 'right').map(x => x.it)), n: 0, log: [], answered: false, input: '', retry: true }; render(); window.scrollTo(0, 0); }
+        break;
+      case 'finback': fin = null; render(); break;
+      case 'finpick': finAnswer('', +b.dataset.i); break;
+      case 'finskip': finAnswer('', null); break;
+      case 'finnext': finNext(); break;
+      case 'finacc': {
+        const i = $('#finIn');
+        if (i) { i.setRangeText(b.dataset.ch, i.selectionStart, i.selectionEnd, 'end'); i.focus(); }
+        break;
+      }
       case 'gramtopic': startGram(b.dataset.k); render(); break;
       case 'gramback': gram = null; render(); break;
       case 'gramcourse': gramCourse = +b.dataset.v; render(); break;
@@ -1813,8 +1980,15 @@
     }
   });
   // 붙여넣기 칸에서 Tab 키 = 탭 문자 넣기 (직접 입력할 때)
+  main.addEventListener('change', e => { // 기말 정리: 스페인어 가리기
+    if (!e.target.matches('[data-fincover]')) return;
+    const box = e.target.closest('.finbody');
+    box.classList.toggle('cover', e.target.checked);
+    box.querySelectorAll('.peek.show').forEach(x => x.classList.remove('show'));
+  });
   main.addEventListener('submit', e => {
     if (e.target.id === 'addWord') { e.preventDefault(); addCardToSet(); }
+    if (e.target.id === 'finForm') { e.preventDefault(); if ($('#finIn').value.trim()) finAnswer($('#finIn').value, null); }
   });
   main.addEventListener('focusin', e => {
     if (e.target.classList && e.target.classList.contains('es-in')) lastEs = e.target;
