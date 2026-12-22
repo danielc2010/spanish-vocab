@@ -1,4 +1,4 @@
-/* 문법 (베타) Spanish 2 — Aula internacional Plus 2의 Gramática y comunicación 쪽.
+/* 문법 Spanish 2 — Aula internacional Plus 2의 Gramática y comunicación 쪽.
    c는 과정 번호, u는 과 번호. [문장, [보기], 정답 번호, 설명(한국어), 설명(영어)] */
 window.GRAMMAR = (window.GRAMMAR || []).concat([
   /* ---------- 1과 ---------- */

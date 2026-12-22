@@ -669,8 +669,19 @@
     document.title = en ? 'Spanish Vocab' : '스페인어 단어장';
     document.querySelectorAll('[data-ko]').forEach(el => { el.textContent = en ? el.dataset.en : el.dataset.ko; });
     document.querySelectorAll('[data-ko-label]').forEach(el => el.setAttribute('aria-label', en ? el.dataset.enLabel : el.dataset.koLabel));
-    document.querySelectorAll('[data-act="lang"]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === db.settings.lang)));
+    applyTheme();
+    const picked = { lang: db.settings.lang, theme: db.settings.theme || 'auto', size: db.settings.size || 'normal' };
+    Object.keys(picked).forEach(k => document.querySelectorAll(`[data-act="${k}"]`).forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === picked[k]))));
   }
+
+  // 화면 색과 글자 크기. '자동'은 기기의 밝게/어둡게 설정을 따라감
+  const darkQuery = window.matchMedia('(prefers-color-scheme: dark)');
+  function applyTheme() {
+    const th = db.settings.theme || 'auto';
+    document.documentElement.dataset.theme = th === 'auto' ? (darkQuery.matches ? 'dark' : 'light') : th;
+    document.documentElement.dataset.size = db.settings.size || 'normal';
+  }
+  if (darkQuery.addEventListener) darkQuery.addEventListener('change', applyTheme);
 
   const QUIZ = ['choice', 'type', 'review']; // '퀴즈' 탭 안의 세 가지 방식
   function quizNav() {
@@ -822,7 +833,7 @@
     if (next && !next.disabled) next.focus({ preventScroll: true });
   }
 
-  /* ================= 문법 (베타) ================= */
+  /* ================= 문법 ================= */
   // 단어장과 상관없이 grammar.js의 문제를 풂. 결과는 저장하지 않음
   let gram = null; // { key, order, n, picked, score }
   let gramCourse = 1;
@@ -870,8 +881,8 @@
     const off = db.settings.hideCourse || 0;
     const topics = (window.GRAMMAR || []).filter(x => (x.c || 1) !== off);
     if (gramCourse === off) gramCourse = 3 - off;
-    const head = `<h2>${T('문법', 'Grammar')} <span class="beta">Beta</span></h2>
-      <p class="hint">${T('아직 만드는 중인 기능이에요. 틀린 내용이 있을 수 있어요. 기록은 저장되지 않아요.', 'This is still being built. Some questions may have mistakes, and results are not saved.')}</p>`;
+    const head = `<h2>${T('문법', 'Grammar')}</h2>
+      <p class="hint">${T('문법 문제의 기록은 저장되지 않아요.', 'Grammar results are not saved.')}</p>`;
     const topic = gram && topics.find(x => x.key === gram.key);
     if (!topic) {
       const button = x => `<button type="button" data-act="gramtopic" data-k="${x.key}">${T(x.ko, x.en)} <span class="muted">${x.q.length}</span></button>`;
@@ -1587,6 +1598,15 @@
     switch (act) {
       case 'lang':
         db.settings.lang = b.dataset.v; save(); render(); break;
+      case 'theme': db.settings.theme = b.dataset.v; save(); applyStatic(); break;
+      case 'size': db.settings.size = b.dataset.v; save(); applyStatic(); break;
+      case 'settings': {
+        const box = $('#settingsBox');
+        box.hidden = !box.hidden;
+        b.setAttribute('aria-expanded', String(!box.hidden));
+        if (!box.hidden) box.scrollIntoView({ block: 'nearest' });
+        break;
+      }
       case 'tab':
         tab = b.dataset.tab === 'quiz' ? (db.settings.quiz || 'choice') : b.dataset.tab;
         if (QUIZ.includes(tab)) db.settings.quiz = tab;

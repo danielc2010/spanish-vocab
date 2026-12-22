@@ -4,13 +4,15 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>스페인어 단어장</title>
+  <!-- 고른 화면 색을 그리기 전에 적용해서 깜빡이지 않게 함 -->
+  <script>try { var th = ((JSON.parse(localStorage.getItem('vocab-es-v1')) || {}).settings || {}).theme || 'auto'; document.documentElement.dataset.theme = th === 'auto' ? (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : th; } catch (e) {}</script>
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;900&display=swap" rel="stylesheet">
   <!-- ?v= : 브라우저에 남은 옛 파일이 새 화면과 섞이지 않게 함. js나 css를 고쳐서 올릴 때는 숫자를 모두 올리기 -->
-  <link rel="stylesheet" href="style.css?v=10">
+  <link rel="stylesheet" href="style.css?v=11">
 </head>
 <body>
   <!-- data-ko / data-en: 화면 언어에 따라 app.js가 글자를 바꿉니다 -->
@@ -36,9 +38,24 @@
       <button type="button" data-act="tab" data-tab="sets" data-ko="단어장 관리" data-en="Manage sets">단어장 관리</button>
       <button type="button" data-act="tab" data-tab="import" data-ko="가져오기 · 내보내기" data-en="Import · Export">가져오기 · 내보내기</button>
       <span class="today" id="today">오늘 0문제</span>
-      <div class="lang" role="group" aria-label="화면 언어 / Language">
-        <button type="button" data-act="lang" data-v="ko" lang="ko">한국어</button>
-        <button type="button" data-act="lang" data-v="en" lang="en">English</button>
+      <button type="button" class="gunit" data-act="settings" id="setBtn" aria-expanded="false" aria-controls="settingsBox"><span data-ko="설정" data-en="Settings">설정</span></button>
+      <div class="settings" id="settingsBox" hidden>
+        <span class="menu-label" data-ko="화면 색" data-en="Theme">화면 색</span>
+        <div class="seg" role="group" aria-label="화면 색" data-ko-label="화면 색" data-en-label="Theme">
+          <button type="button" data-act="theme" data-v="auto" data-ko="자동" data-en="Auto">자동</button>
+          <button type="button" data-act="theme" data-v="light" data-ko="밝게" data-en="Light">밝게</button>
+          <button type="button" data-act="theme" data-v="dark" data-ko="어둡게" data-en="Dark">어둡게</button>
+        </div>
+        <span class="menu-label" data-ko="글자 크기" data-en="Text size">글자 크기</span>
+        <div class="seg" role="group" aria-label="글자 크기" data-ko-label="글자 크기" data-en-label="Text size">
+          <button type="button" data-act="size" data-v="normal" data-ko="보통" data-en="Normal">보통</button>
+          <button type="button" data-act="size" data-v="large" data-ko="크게" data-en="Large">크게</button>
+        </div>
+        <span class="menu-label">언어 / Language</span>
+        <div class="seg" role="group" aria-label="언어 / Language">
+          <button type="button" data-act="lang" data-v="ko" lang="ko">한국어</button>
+          <button type="button" data-act="lang" data-v="en" lang="en">English</button>
+        </div>
       </div>
     </div>
   </dialog>
@@ -48,7 +65,7 @@
       <button type="button" data-act="tab" data-tab="flash" data-ko="플래시카드" data-en="Flashcards">플래시카드</button>
       <button type="button" data-act="tab" data-tab="quiz" data-ko="퀴즈" data-en="Quiz">퀴즈</button>
       <button type="button" data-act="tab" data-tab="game" data-ko="게임" data-en="Game">게임</button>
-      <button type="button" data-act="tab" data-tab="grammar" data-ko="문법 (베타)" data-en="Grammar (Beta)">문법 (베타)</button>
+      <button type="button" data-act="tab" data-tab="grammar" data-ko="문법" data-en="Grammar">문법</button>
     </div>
   </nav>
 
@@ -68,11 +85,12 @@
 
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
-  <script src="grammar.js?v=10"></script>
-  <script src="grammar2.js?v=10"></script>
-  <script src="gloss.js?v=10"></script>
-  <script src="units.js?v=10"></script>
-  <script src="units2.js?v=10"></script>
-  <script src="app.js?v=10"></script>
+  <script src="grammar.js?v=11"></script>
+  <script src="grammar2.js?v=11"></script>
+  <script src="grammar3.js?v=11"></script>
+  <script src="gloss.js?v=11"></script>
+  <script src="units.js?v=11"></script>
+  <script src="units2.js?v=11"></script>
+  <script src="app.js?v=11"></script>
 </body>
 </html>
