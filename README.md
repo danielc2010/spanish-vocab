@@ -5,7 +5,7 @@ Quizlet에서 내보낸 단어를 붙여넣어 스페인어 단어를 외우는 
 
 ## 실행 방법
 
-1. `index.html`, `style.css`, `app.js`, `units.js`, `units2.js`, `grammar.js`, `grammar2.js`, `grammar3.js`, `gloss.js`, `final1.js`를 같은 폴더에 둡니다.
+1. `index.html`, `style.css`, `app.js`, `units.js`, `units2.js`, `grammar.js`, `grammar2.js`, `grammar3.js`, `gloss.js`, `final1.js`, `final2.js`를 같은 폴더에 둡니다.
 2. `index.html`을 더블클릭해서 브라우저(Chrome, Edge, Safari, Firefox)로 엽니다.
 
 끝입니다. 처음 열면 교과서 0~9과 기본 단어장이 들어 있습니다(**Spanish 1 Unit 0 Vocab** ~ **Unit 9 Vocab**), 그리고 **Spanish 2 Unit 1 Vocab** ~ **Unit 10 Vocab**. 영어 뜻은 직접 붙인 것이라 수업에서 쓰는 표현과 다를 수 있습니다.
@@ -101,7 +101,7 @@ por favor	부탁합니다
 
 ### 기말 (Spanish 1 Q2)
 
-문법 옆의 **기말** 탭에 2~4과 기말고사 대비가 있습니다. **정리**(단어와 문법 요약), **연습**(주제별 문제와 동사 변화), **모의고사**(30문제)로 되어 있고 주제별 최고 점수가 저장됩니다. 옆 메뉴에서 Spanish 1을 숨기면 이 탭도 숨겨집니다. 내용은 `final1.js`에 있습니다.
+문법 옆의 **기말** 탭에 Spanish 1과 Spanish 2의 2~4과 기말고사 대비가 따로 있습니다. **정리**(단어와 문법 요약), **연습**(주제별 문제와 동사 변화), **모의고사**(30문제)로 되어 있고 주제별 최고 점수가 저장됩니다. 옆 메뉴에서 한 과정을 숨기면 다른 과정의 기말만 보입니다. 내용은 `final1.js`와 `final2.js`에 있습니다.
 
 ### 맞춤법 검사
 
@@ -141,6 +141,7 @@ grammar2.js  Spanish 2 문법 문제
 grammar3.js  문법 추가 문제
 gloss.js     문법 문장 속 안 배운 단어의 뜻
 final1.js    Spanish 1 Q2 기말 대비 정리와 문제 (2~4과)
+final2.js    Spanish 2 Q2 기말 대비 정리와 문제 (2~4과)
 
 README.md    이 문서
 ```

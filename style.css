@@ -424,6 +424,7 @@ dialog p:empty { display: none; }
 
 /* ===== 기말 대비 ===== */
 .finnav { display: flex; }
+.fincourse { margin-bottom: 14px; }
 .finnav button { flex: 1; padding: 0 6px; }
 .fintitle { overflow: hidden; text-overflow: ellipsis; }
 .gtopics .finpart span { white-space: normal; }

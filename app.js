@@ -925,30 +925,34 @@
     render();
   }
 
-  /* ================= Spanish 1 Q2 기말 대비 ================= */
-  // final1.js의 2~4과 정리와 문제. Spanish 1을 숨긴 사람에게는 탭이 안 보임. 주제별 최고 점수만 저장 (db.settings.finalBest)
-  const FINAL = window.FINAL;
-  const finShown = () => !!FINAL && db.settings.hideCourse !== 1;
+  /* ================= Q2 기말 대비 ================= */
+  // final1.js(Spanish 1), final2.js(Spanish 2)의 2~4과 정리와 문제. 숨긴 과정의 것은 안 보임. 주제별 최고 점수만 저장 (db.settings.finalBest)
+  const FINALS = { 1: window.FINAL, 2: window.FINAL2 };
+  let finPick = 1; // 둘 다 보일 때 고른 과정
+  const finCourse = () => db.settings.hideCourse ? 3 - db.settings.hideCourse : finPick;
+  const finData = () => FINALS[finCourse()];
+  const finKey = id => (id === 'exam' || id === 'verbs') && finCourse() === 2 ? id + '2' : id; // 점수 저장용 이름
   const finOpen = new Set(); // 펼쳐 둔 과와 주제
   let finMode = 'study';     // study: 정리 / practice: 주제별 연습 / exam: 모의고사
-  let fin = null;            // 푸는 중: { id, items, n, log, answered, input, retry }
+  let fin = null;            // 푸는 중: { c: 과정, id, items, n, log, answered, input, retry }
   const L = x => Array.isArray(x) ? T(x[0], x[1]) : x;
   const rich = x => esc(L(x)).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>');
-  const finParts = () => FINAL.units.flatMap(u => u.parts);
+  const finParts = () => finData().units.flatMap(u => u.parts);
   const wordItem = w => { const [es, en] = w.split('|'); return { p: en, en: true, a: es.split(' / '), show: es }; };
   const quizItem = q => Array.isArray(q[1])
     ? { p: q[0], o: q[1], i: q[2], show: q[1][q[2]], why: [q[3], q[4]] }
     : { p: q[0], a: q[1].split('|'), show: q[1].split('|')[0], why: [q[2], q[3]] };
   const partItems = part => part.words ? part.words.map(wordItem) : part.quiz.map(quizItem);
   function verbItems() { // 동사 변화표에서 문제를 만듦 (vos는 뺌)
-    return Object.keys(FINAL.verbs).flatMap(v => FINAL.persons.map((who, i) => ({ who, i })).filter(x => x.who !== 'vos')
-      .map(x => ({ p: x.who + ' · ' + v, a: [FINAL.verbs[v][x.i + 1]], show: FINAL.verbs[v][x.i + 1], why: [v + ' = ' + FINAL.verbs[v][0], v + ' = ' + FINAL.verbs[v][0]] })));
+    const { verbs, persons } = finData();
+    return Object.keys(verbs).flatMap(v => persons.map((who, i) => ({ who, i })).filter(x => x.who !== 'vos')
+      .map(x => ({ p: x.who + ' · ' + v, a: [verbs[v][x.i + 1]], show: verbs[v][x.i + 1], why: [v + ' = ' + verbs[v][0], v + ' = ' + verbs[v][0]] })));
   }
   function startFinal(id) {
     let items;
     if (id === 'verbs') items = shuffle(verbItems()).slice(0, 20);
     else if (id === 'exam') { // 과마다 단어 4문제 + 문법 6문제
-      items = FINAL.units.flatMap(u => {
+      items = finData().units.flatMap(u => {
         const from = (k, n) => shuffle(u.parts.filter(p => p[k]).flatMap(partItems)).slice(0, n);
         return shuffle(from('words', 4).concat(from('quiz', 6)));
       });
@@ -957,19 +961,19 @@
       if (!part) return;
       items = shuffle(partItems(part));
     }
-    fin = { id, items, n: 0, log: [], answered: false, input: '', retry: false };
+    fin = { c: finCourse(), id, items, n: 0, log: [], answered: false, input: '', retry: false };
   }
   // 정답 / 악센트나 관사만 다름(almost) / 오답
   function finGrade(input, answers) {
     const x = norm(input);
     if (!x) return { r: 'wrong' };
     const forms = answers.flatMap(a => {
-      const m = /^(\S+)\/(a|as)$/.exec(a); // rojo/a, doscientos/as
+      const m = /^(.*\S)\/(a|as)$/.exec(a); // rojo/a, doscientos/as, estar casado/a
       return m ? [a, m[1], m[1].replace(/os?$/, '') + m[2]] : [a];
     }).map(norm);
     if (forms.includes(x)) return { r: 'right' };
     if (forms.some(f => strip(f) === strip(x))) return { r: 'almost', why: 'accent' };
-    const noArt = f => f.replace(/^(el|la|los|las) /, '');
+    const noArt = f => f.replace(/^(el|la|los|las|un|una|unos|unas) /, '');
     if (forms.some(f => noArt(f) !== f && strip(noArt(f)) === strip(x))) return { r: 'almost', why: 'article' };
     return { r: 'wrong' };
   }
@@ -990,7 +994,7 @@
     fin.n++; fin.answered = false;
     if (fin.n >= fin.items.length && !fin.retry) {
       const best = db.settings.finalBest = db.settings.finalBest || {};
-      best[fin.id] = Math.max(best[fin.id] || 0, Math.round(finScore() / fin.items.length * 100));
+      best[finKey(fin.id)] = Math.max(best[finKey(fin.id)] || 0, Math.round(finScore() / fin.items.length * 100));
       save();
     }
     render();
@@ -998,7 +1002,7 @@
     const inp = $('#finIn');
     if (inp) inp.focus({ preventScroll: true });
   }
-  const finWhy = x => x.why === 'accent' ? T('악센트를 확인하세요.', 'Check the accents.') : x.why === 'article' ? T('관사(el / la / los / las)도 같이 쓰세요.', 'Include the article (el / la / los / las).') : '';
+  const finWhy = x => x.why === 'accent' ? T('악센트를 확인하세요.', 'Check the accents.') : x.why === 'article' ? T('관사(el, la, un, una…)도 같이 쓰세요.', 'Include the article (el, la, un, una…).') : '';
 
   function viewFinalRun(head) {
     const part = finParts().find(p => p.id === fin.id);
@@ -1016,7 +1020,7 @@
         <div class="row between" style="margin-top:12px">${back}<span class="row">${missed.length ? `<button type="button" data-act="finretry">${T('틀린 것만 다시', 'Retry missed')}</button>` : ''}<button type="button" class="primary" data-act="finstart" data-k="${fin.id}">${T('다시 풀기', 'Try again')}</button></span></div></section>`;
     }
     const it = fin.items[fin.n], last = fin.answered ? fin.log[fin.log.length - 1] : null;
-    const label = it.en ? T('스페인어로 쓰세요', 'Write it in Spanish') : it.o ? T('알맞은 답을 고르세요', 'Choose the answer') : fin.id === 'verbs' ? T('현재형을 쓰세요', 'Write the present tense') : T('빈칸에 들어갈 말을 쓰세요', 'Type what goes in the blank');
+    const label = it.en ? T('스페인어로 쓰세요', 'Write it in Spanish') : it.o ? T('알맞은 답을 고르세요', 'Choose the answer') : fin.id === 'verbs' ? L(finData().verbAsk || ['현재형을 쓰세요', 'Write the present tense']) : T('빈칸에 들어갈 말을 쓰세요', 'Type what goes in the blank');
     const body = it.o
       ? `<div class="gopts">${it.o.map((o, i) => `<button type="button" lang="es" data-act="finpick" data-i="${i}" class="${last && i === it.i ? 'ok' : last && i === last.choice ? 'no' : ''}"${last ? ' disabled' : ''}>${esc(o)}</button>`).join('')}</div>`
       : `<form id="finForm" autocomplete="off"><input type="text" id="finIn" class="finin" lang="es" autocapitalize="off" autocorrect="off" spellcheck="false" aria-label="${T('답', 'Answer')}" value="${last ? esc(last.input) : ''}"${last ? ' disabled' : ''}>
@@ -1031,12 +1035,14 @@
   }
 
   function viewFinal() {
-    const head = `<h2>${T('Spanish 1 Q2 기말 대비', 'Spanish 1 Q2 Final')}</h2>`;
+    const c = finCourse(), head = `<h2>${T(`Spanish ${c} Q2 기말 대비`, `Spanish ${c} Q2 Final`)}</h2>`;
     if (fin) return viewFinalRun(head);
+    // 숨긴 과정이 없을 때만 Spanish 1 / 2를 고름
+    const which = db.settings.hideCourse ? '' : `<div class="seg fincourse">${[1, 2].map(n => `<button type="button" data-act="fincourse" data-v="${n}" aria-pressed="${n === c}">Spanish ${n}</button>`).join('')}</div>`;
     const seg = (v, label) => `<button type="button" data-act="finmode" data-v="${v}" aria-pressed="${finMode === v}">${label}</button>`;
-    const nav = `${head}<p class="hint">${T('시험 범위: 2과, 3과, 4과', 'Covers Units 2, 3 and 4')}</p>
+    const nav = `${which}${head}<p class="hint">${T('시험 범위: 2과, 3과, 4과', 'Covers Units 2, 3 and 4')}</p>
       <div class="seg finnav">${seg('study', T('정리', 'Study'))}${seg('practice', T('연습', 'Practice'))}${seg('exam', T('모의고사', 'Practice final'))}</div>`;
-    const bestOf = id => (db.settings.finalBest || {})[id];
+    const bestOf = id => (db.settings.finalBest || {})[finKey(id)];
     const best = id => bestOf(id) == null ? '' : ` <span class="st ${bestOf(id) >= 80 ? 'done' : 'learn'}">${T('최고', 'Best')} ${bestOf(id)}%</span>`;
     if (finMode === 'exam') {
       return `<section class="panel">${nav}<p style="margin-top:16px">${T('30문제: 과마다 단어 4개와 문법 6개가 매번 새로 섞여 나와요. 채점은 다 푼 뒤에 해요.', '30 questions: 4 vocab and 6 grammar from each unit, mixed fresh every time. You see your score and mistakes at the end.')}</p>
@@ -1047,8 +1053,8 @@
       ${p.words ? `<label class="switch"><input type="checkbox" data-fincover> ${T('스페인어 가리기 (누르면 보여요)', 'Cover the Spanish (tap to peek)')}</label>
         <div class="finwords">${p.words.map(w => { const [es, en] = w.split('|'); return `<div><button type="button" class="peek" lang="es" data-act="finpeek">${esc(es)}</button><span>${esc(en)}</span></div>`; }).join('')}</div>` : ''}
       <button type="button" class="primary" data-act="finstart" data-k="${p.id}">${T('이 주제 연습하기', 'Practice this topic')}</button></div>`;
-    const units = FINAL.units.map(u => {
-      const uid = finMode + u.u, open = finOpen.has(uid);
+    const units = finData().units.map(u => {
+      const uid = finMode + c + '-' + u.u, open = finOpen.has(uid);
       const list = u.parts.map(p => {
         if (finMode === 'practice') return `<button type="button" data-act="finstart" data-k="${p.id}">${esc(L(p.name))} <span class="muted">${partItems(p).length}</span>${best(p.id)}</button>`;
         const on = finOpen.has(p.id);
@@ -1063,9 +1069,7 @@
 
   function render() {
     applyStatic();
-    // 기말 탭은 Spanish 1을 숨기면 사라짐. 그 화면에 있었으면 문법으로
-    $('#finalTab').hidden = !finShown();
-    if (tab === 'final' && !finShown()) { tab = 'grammar'; db.settings.tab = tab; fin = null; }
+    if (fin && fin.c !== finCourse()) fin = null; // 풀던 기말의 과정을 숨기면 그만둠
     // 고른 단어장이 숨긴 과정이면 보이는 단어장으로 옮김
     if (cur() && isHidden(cur())) {
       const next = db.sets.find(x => courseOfSet(x) && !isHidden(x)) || db.sets.find(x => !isHidden(x));
@@ -1758,6 +1762,12 @@
       case 'gnew': game = null; render(); break;
       case 'gmode': db.settings.gameMode = b.dataset.v; save(); game = null; render(); break;
       case 'finmode': finMode = b.dataset.v; render(); break;
+      case 'fincourse': {
+        finPick = +b.dataset.v; render();
+        const again = document.querySelector(`[data-act="fincourse"][data-v="${finPick}"]`);
+        if (again) again.focus({ preventScroll: true });
+        break;
+      }
       case 'fintoggle': {
         const id = b.dataset.v;
         if (!finOpen.delete(id)) finOpen.add(id);
@@ -1773,7 +1783,7 @@
         break;
       }
       case 'finretry':
-        if (fin) { fin = { id: fin.id, items: shuffle(fin.log.filter(x => x.r !== 'right').map(x => x.it)), n: 0, log: [], answered: false, input: '', retry: true }; render(); window.scrollTo(0, 0); }
+        if (fin) { fin = { c: fin.c, id: fin.id, items: shuffle(fin.log.filter(x => x.r !== 'right').map(x => x.it)), n: 0, log: [], answered: false, input: '', retry: true }; render(); window.scrollTo(0, 0); }
         break;
       case 'finback': fin = null; render(); break;
       case 'finpick': finAnswer('', +b.dataset.i); break;
