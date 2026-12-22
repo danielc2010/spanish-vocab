@@ -443,3 +443,6 @@ dialog p:empty { display: none; }
 .quiznav button { flex: 1; padding: 0 6px; }
 .top .brand { flex: none; }
 @media (max-width: 480px) { .tabs button { padding: 0 12px; } }
+/* 상단 바 내용은 가운데 정렬 */
+.top-in { justify-content: center; }
+.setchip { margin-left: 0; }
