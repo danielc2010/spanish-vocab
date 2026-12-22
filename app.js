@@ -235,7 +235,9 @@
     return null;
   }
   function fixUp(d) {
-    d.settings = Object.assign({ flashFront: 'term', autoFix: true, tab: 'sets', lang: 'ko', typeDir: 'es' }, d.settings);
+    d.settings = Object.assign({ flashFront: 'term', autoFix: false, spellCheck: true, tab: 'sets', lang: 'ko', typeDir: 'es' }, d.settings);
+    // 시험 방식 맞춤법 검사로 바꾸면서, 예전에 켜져 있던 자동 고침은 한 번만 끔
+    if (!d.settings.examSpell) { d.settings.autoFix = false; d.settings.examSpell = true; }
     d.daily = d.daily || {};
     return d;
   }
@@ -623,6 +625,145 @@
     });
   }
 
+  /* ================= 짝 맞추기 게임 ================= */
+  // open: 앞면이 보이는 채로 빨리 맞추기 / hidden: 뒤집힌 카드를 기억해서 맞추기
+  let game = null, gameClock = null;
+  function newGame(s) {
+    const mode = db.settings.gameMode === 'hidden' ? 'hidden' : 'open';
+    const pool = s.cards.slice(), chosen = [], terms = new Set(), defs = new Set();
+    while (chosen.length < 6 && pool.length) {
+      const c = pick(pool);           // 많이 틀린 단어가 더 자주 나옴
+      pool.splice(pool.indexOf(c), 1);
+      const a = norm(c.term), b = norm(c.def);
+      if (terms.has(a) || defs.has(b)) continue; // 뜻이 같은 단어는 한 판에 하나만
+      terms.add(a); defs.add(b); chosen.push(c);
+    }
+    const tiles = [];
+    chosen.forEach(c => tiles.push({ id: c.id, es: true, text: c.term }, { id: c.id, es: false, text: c.def }));
+    for (let i = tiles.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [tiles[i], tiles[j]] = [tiles[j], tiles[i]];
+    }
+    game = { setId: s.id, mode, tiles, sel: [], done: new Set(), tries: 0, start: 0, end: 0, wait: null, record: false };
+  }
+  const gameSec = () => game.start ? Math.floor(((game.end || Date.now()) - game.start) / 1000) : 0;
+  const gameStat = () => T(`${gameSec()}초 · ${game.tries}번 시도`, `${gameSec()}s · tries: ${game.tries}`);
+  function viewGame(s) {
+    if (!game || game.setId !== s.id) newGame(s);
+    const hidden = game.mode === 'hidden';
+    const best = (s.best || {})[game.mode];
+    const bestText = best == null ? '' : hidden ? T(`최고 기록: ${best}번 시도`, `Best: ${best} tries`) : T(`최고 기록: ${best}초`, `Best: ${best}s`);
+    const seg = (v, label) => `<button type="button" data-act="gmode" data-v="${v}" aria-pressed="${game.mode === v}">${label}</button>`;
+    const tiles = game.tiles.map((x, i) => {
+      const done = game.done.has(x.id), on = game.sel.includes(i);
+      const down = hidden && !done && !on;
+      return `<button type="button" class="tile${done ? ' done' : ''}${on ? ' on' : ''}${down ? ' down' : ''}" data-act="gtile" data-i="${i}"${done ? ' disabled' : ''}${down ? ` aria-label="${T('뒤집힌 카드', 'Face-down card')} ${i + 1}"` : `${x.es ? ' lang="es"' : ''}`}>${down ? '?' : esc(x.text)}</button>`;
+    }).join('');
+    const over = game.end ? `<div class="fb right"><h3>${game.record ? T('새 기록!', 'New best!') : T('다 맞췄어요!', 'All matched!')}</h3><p>${gameStat()}</p></div>` : '';
+    return `<section class="panel">
+      <div class="toolbar"><div class="seg" role="group" aria-label="${T('게임 방식', 'Game mode')}">${seg('open', T('빨리 맞추기', 'Speed match'))}${seg('hidden', T('기억해서 맞추기', 'Memory flip'))}</div>
+        <button type="button" data-act="gnew">${T('새 게임', 'New game')}</button></div>
+      <p class="hint">${hidden ? T('카드를 두 장씩 뒤집어 단어와 뜻의 짝을 찾으세요.', 'Flip two cards at a time to find each word and its meaning.')
+        : T('단어와 뜻을 차례로 눌러 짝을 맞추세요.', 'Tap a word and then its meaning.')}</p>
+      <p class="gstat"><span id="gStat">${gameStat()}</span> <span class="muted">${bestText}</span></p>
+      <div class="tiles">${tiles}</div>
+      ${over}
+    </section>`;
+  }
+  function gameSettle() { // 틀린 두 장을 되돌림
+    clearTimeout(game.wait); game.wait = null; game.sel = [];
+  }
+  function gameTap(i) {
+    const s = cur();
+    if (!s || !game || game.end) return;
+    if (game.wait) gameSettle();
+    const x = game.tiles[i];
+    if (!x || game.done.has(x.id) || game.sel.includes(i)) return render();
+    if (!game.start) {
+      game.start = Date.now();
+      clearInterval(gameClock);
+      gameClock = setInterval(() => {
+        const el = $('#gStat');
+        if (el && game && !game.end) el.textContent = gameStat();
+      }, 500);
+    }
+    game.sel.push(i);
+    let wrong = false;
+    if (game.sel.length === 2) {
+      const a = game.tiles[game.sel[0]];
+      game.tries++;
+      if (a.id === x.id && a.es !== x.es) {
+        game.done.add(x.id); game.sel = [];
+        if (game.done.size * 2 === game.tiles.length) {
+          game.end = Date.now();
+          clearInterval(gameClock);
+          const score = game.mode === 'hidden' ? game.tries : gameSec();
+          s.best = s.best || {};
+          game.record = s.best[game.mode] == null || score < s.best[game.mode];
+          if (game.record) { s.best[game.mode] = score; save(); }
+        }
+      } else wrong = true;
+    }
+    render();
+    if (wrong) {
+      game.sel.forEach(j => { const el = document.querySelector(`.tile[data-i="${j}"]`); if (el) el.classList.add('miss'); });
+      const g = game;
+      g.wait = setTimeout(() => {
+        if (game !== g) return;
+        gameSettle();
+        if (tab === 'game') render();
+      }, g.mode === 'hidden' ? 1100 : 600);
+    }
+    const next = document.querySelector(`.tile[data-i="${i}"]`);
+    if (next && !next.disabled) next.focus({ preventScroll: true });
+  }
+
+  /* ================= 문법 (베타) ================= */
+  // 단어장과 상관없이 grammar.js의 문제를 풂. 결과는 저장하지 않음
+  let gram = null; // { key, order, n, picked, score }
+  function startGram(key) {
+    const topic = (window.GRAMMAR || []).find(x => x.key === key);
+    if (!topic) { gram = null; return; }
+    const order = topic.q.map((_, i) => i);
+    for (let i = order.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [order[i], order[j]] = [order[j], order[i]];
+    }
+    gram = { key, order, n: 0, picked: null, score: 0 };
+  }
+  function viewGrammar() {
+    const topics = window.GRAMMAR || [];
+    const head = `<h2>${T('문법', 'Grammar')} <span class="beta">Beta</span></h2>
+      <p class="hint">${T('아직 만드는 중인 기능이에요. 문제가 적고, 틀린 내용이 있을 수 있어요. 기록은 저장되지 않아요.', 'This is still being built. There are only a few questions, some may have mistakes, and results are not saved.')}</p>`;
+    const topic = gram && topics.find(x => x.key === gram.key);
+    if (!topic) {
+      return `<section class="panel">${head}<div class="gtopics">${topics.map(x =>
+        `<button type="button" data-act="gramtopic" data-k="${x.key}">${T(x.ko, x.en)} <span class="muted">${x.q.length}</span></button>`).join('')}</div></section>`;
+    }
+    const back = `<button type="button" data-act="gramback">${T('다른 주제', 'Other topics')}</button>`;
+    if (gram.n >= gram.order.length) {
+      return `<section class="panel">${head}<div class="fb right"><h3>${T('끝!', 'Done!')}</h3><p>${gram.score} / ${gram.order.length}</p></div>
+        <div class="row between" style="margin-top:12px">${back}<button type="button" class="primary" data-act="gramtopic" data-k="${topic.key}">${T('다시 풀기', 'Try again')}</button></div></section>`;
+    }
+    const [text, options, answer, whyKo, whyEn] = topic.q[gram.order[gram.n]];
+    const done = gram.picked != null, right = gram.picked === answer;
+    const opts = options.map((o, i) => `<button type="button" lang="es" data-act="grampick" data-i="${i}" class="${done && i === answer ? 'ok' : done && i === gram.picked ? 'no' : ''}"${done ? ' disabled' : ''}>${esc(o)}</button>`).join('');
+    return `<section class="panel">${head}
+      <div class="toolbar">${back}<span class="muted">${T(topic.ko, topic.en)} · ${gram.n + 1} / ${gram.order.length}</span></div>
+      <div class="prompt" lang="es">${esc(text)}</div>
+      <div class="gopts">${opts}</div>
+      ${done ? `<div class="fb ${right ? 'right' : 'wrong'}"><h3>${right ? T('정답!', 'Correct!') : T('오답', 'Wrong')}</h3><p>${esc(T(whyKo, whyEn))}</p></div>
+        <div class="row end" style="margin-top:12px"><button type="button" class="primary" data-act="gramnext">${T('다음', 'Next')}</button></div>` : ''}
+    </section>`;
+  }
+  function gramPick(i) {
+    const topic = gram && (window.GRAMMAR || []).find(x => x.key === gram.key);
+    if (!topic || gram.picked != null) return;
+    gram.picked = i;
+    if (i === topic.q[gram.order[gram.n]][2]) gram.score++;
+    render();
+  }
+
   function render() {
     applyStatic();
     renderHeader();
@@ -631,10 +772,12 @@
     let html = '';
     if (tab === 'sets') html = viewSets();
     else if (tab === 'import') html = viewImport();
+    else if (tab === 'grammar') html = viewGrammar();
     else if (!s) html = noSet();
     else if (!s.cards.length) html = `<section class="panel empty"><p>${T('이 단어장에는 카드가 없어요.', 'This set has no cards.')}</p></section>`;
     else if (tab === 'flash') html = viewFlash(s);
     else if (tab === 'choice') html = viewChoice(s);
+    else if (tab === 'game') html = viewGame(s);
     else html = viewType(s, tab);
     main.innerHTML = html;
     if (tab === 'import') { updatePreview(); }
@@ -1035,7 +1178,8 @@
     }
     return `<section class="panel">
       <div class="toolbar">${dirSeg}${head}
-        ${rev ? '' : `<label class="switch"><input type="checkbox" id="autoFix"${db.settings.autoFix ? ' checked' : ''}> ${T('악센트 자동 고침', 'Auto-fix accents')}</label>`}</div>
+        ${rev ? '' : `<label class="switch"><input type="checkbox" id="spellOn"${db.settings.spellCheck ? ' checked' : ''}> ${T('맞춤법 검사', 'Spell check')}</label>`}
+        ${rev || !db.settings.spellCheck ? '' : `<label class="switch"><input type="checkbox" id="autoFix"${db.settings.autoFix ? ' checked' : ''}> ${T('악센트 자동 고침', 'Auto-fix accents')}</label>`}</div>
       <div class="prompt"${qLang}>${esc(Q)}</div>
       <form id="typeForm" autocomplete="off">
         <div class="spell">
@@ -1051,7 +1195,7 @@
       </form>
       <div class="fixnote" id="fixNote" aria-live="polite"></div>
       ${fb}
-      ${R || rev ? '' : `<div class="legend"><span class="l-err">${T('악센트가 빠진 단어', 'Missing accent')}</span><span class="l-maybe">${T('악센트가 필요할 수도 있어요', 'Might need an accent')}</span><span class="l-typo">${T('비슷한 철자가 있어요', 'Similar spelling found')}</span><span>${T('밑줄 친 단어를 누르거나 Tab 키로 고쳐요', 'Tap the underlined word or press Tab to fix it')}</span></div>`}
+      ${R || rev || !db.settings.spellCheck ? '' : `<div class="legend"><span class="l-err">${T('철자를 확인하세요', 'Check the spelling')}</span><span>${T('밑줄 친 단어를 누르면 추천 단어가 나와요', 'Tap an underlined word to see suggestions')}</span></div>`}
     </section>`;
   }
 
@@ -1069,7 +1213,7 @@
     const toks = () => {
       const out = [];
       inp.value.replace(WORD_RE, (w, s0) => {
-        out.push({ w, s: s0, e: s0 + w.length, chk: rev || ignored(w) ? null : check(w) });
+        out.push({ w, s: s0, e: s0 + w.length, chk: rev || !db.settings.spellCheck || ignored(w) ? null : check(w) });
         return w;
       });
       return out;
@@ -1083,7 +1227,7 @@
         const typing = document.activeElement === inp && inp.selectionStart === v.length;
         toks().forEach(k => {
           if (!k.chk) return;
-          if (k.chk.type === 'typo' && typing && k.e === v.length && !(open && open.s === k.s)) return;
+          if (typing && k.e === v.length && !(open && open.s === k.s)) return;
           h += esc(v.slice(p, k.s)) + `<span class="sp ${k.chk.type}" data-s="${k.s}">${esc(k.w)}</span>`;
           p = k.e;
         });
@@ -1092,14 +1236,13 @@
       sync();
     }
     function close() { sug.hidden = true; open = null; }
-    function show(k, beforeSubmit) {
+    function show(k) {
       open = k;
       const forms = k.chk.forms.map(f => matchCase(k.w, f));
       const label = k.chk.type === 'err' ? T('악센트 고치기', 'Fix accent')
         : k.chk.type === 'typo' ? T('혹시 이 단어인가요?', 'Did you mean?')
         : T('악센트가 필요할 수도 있어요', 'Might need an accent');
-      const keys = beforeSubmit ? T('Enter: 바꾸기 · Esc: 그대로 내기', 'Enter: change · Esc: keep mine')
-        : T('Tab/Enter: 첫 번째 선택', 'Tab/Enter: pick first');
+      const keys = T('Tab/Enter: 첫 번째 선택', 'Tab/Enter: pick first');
       sug.innerHTML = `<span class="sg-l">${label} · ${keys}</span>` +
         forms.map((f, i) => `<button type="button" class="${i === 0 ? 'pick1' : ''}" data-f="${esc(f)}" lang="es">${esc(f)}</button>`).join('') +
         `<button type="button" class="ign" data-ign="1">${T('그대로 두기', 'Keep as is')}</button>`;
@@ -1175,16 +1318,7 @@
         if (skip) r = 'wrong';
         else {
           if (!inp.value.trim()) { toast(T('답을 입력해 주세요', 'Type an answer first')); inp.focus(); return; }
-          if (!rev && db.settings.autoFix) autoFixAll();
-          // 철자가 비슷한 단어가 남아 있으면 내기 전에 한 번 물어봄 (Enter: 바꾸기, Esc: 그대로)
-          // 같은 단어를 두 번 묻지는 않음 → 확인 버튼을 다시 누르면 그대로 냄
-          t.asked = t.asked || [];
-          const typo = toks().find(k => k.chk && k.chk.type === 'typo' && !t.asked.includes(k.w.toLowerCase()));
-          if (typo) {
-            t.asked.push(typo.w.toLowerCase());
-            open = typo; paint(); show(typo, true); inp.focus();
-            return;
-          }
+          if (!rev && db.settings.spellCheck && db.settings.autoFix) autoFixAll();
           ({ r, why } = rev ? grade(inp.value, card.def, 'def') : grade(inp.value, card.term, 'es'));
         }
         t.result = { r, why, input: skip ? '' : inp.value, fixes: r === 'right' ? t.fixes.slice() : [] };
@@ -1197,7 +1331,7 @@
 
     inp.addEventListener('input', e => {
       t.input = inp.value;
-      if (db.settings.autoFix && e.inputType && e.inputType.indexOf('insert') === 0) {
+      if (db.settings.spellCheck && db.settings.autoFix && e.inputType && e.inputType.indexOf('insert') === 0) {
         const c = inp.selectionStart, ch = inp.value[c - 1];
         if (ch && /[\s.,;:!?¿¡]/.test(ch)) {
           const k = toks().find(x => x.e === c - 1);
@@ -1236,6 +1370,9 @@
     $('#typeForm').addEventListener('submit', e => { e.preventDefault(); spell.submit(false); });
     const af = $('#autoFix'); // 스페인어 → 뜻 방향에서는 스위치가 없음
     if (af) af.addEventListener('change', e => { db.settings.autoFix = e.target.checked; save(); });
+
+    const sc = $('#spellOn');
+    if (sc) sc.addEventListener('change', e => { db.settings.spellCheck = e.target.checked; t.input = inp.value; save(); render(); });
 
     paint();
     if (!t.result) {
@@ -1290,7 +1427,14 @@
       case 'lang':
         db.settings.lang = b.dataset.v; save(); render(); break;
       case 'tab':
-        tab = b.dataset.tab; db.settings.tab = tab; save(); render(); window.scrollTo(0, 0); break;
+        tab = b.dataset.tab; db.settings.tab = tab; game = null; gram = null; save(); render(); window.scrollTo(0, 0); break;
+      case 'gtile': gameTap(+b.dataset.i); break;
+      case 'gnew': game = null; render(); break;
+      case 'gmode': db.settings.gameMode = b.dataset.v; save(); game = null; render(); break;
+      case 'gramtopic': startGram(b.dataset.k); render(); break;
+      case 'gramback': gram = null; render(); break;
+      case 'grampick': gramPick(+b.dataset.i); break;
+      case 'gramnext': if (gram) { gram.n++; gram.picked = null; render(); } break;
       case 'select':
         db.current = b.dataset.id; save(); render(); break;
       case 'rename': {
