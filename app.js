@@ -211,13 +211,13 @@
   ].join('\n');
 
   // 기본 단어장 목록. id는 한 번 넣은 단어장을 다시 넣지 않으려고 씀 (지운 단어장은 되살리지 않음)
-  // 과 번호 (0과 포함). 과별 단어장이 아니면 -1
-  const unitNo = x => { const m = /^Spanish 1 Unit (\d+) Vocab$/.exec(x.name); return m ? +m[1] : -1; };
+  // 정렬 번호 (Spanish 1의 0~9과 다음에 Spanish 2). 과별 단어장이 아니면 -1
+  const unitNo = x => { const m = /^Spanish (\d+) Unit (\d+) Vocab$/.exec(x.name); return m ? m[1] * 100 + +m[2] : -1; };
   const isUnit = x => unitNo(x) >= 0;
   const BUILTINS = [
     { key: 'unit4', name: SAMPLE_NAME, text: SAMPLE },
     { key: 'descr-music-family', name: SAMPLE2_NAME, text: SAMPLE2 },
-    ...(window.UNITS || [])   // 나머지 과는 units.js
+    ...(window.UNITS || [])   // 나머지 과는 units.js, Spanish 2는 units2.js
   ].sort((a, b) => unitNo(a) - unitNo(b));
 
   /* ================= 가져오기 파서 ================= */
@@ -768,6 +768,8 @@
   /* ================= 문법 (베타) ================= */
   // 단어장과 상관없이 grammar.js의 문제를 풂. 결과는 저장하지 않음
   let gram = null; // { key, order, n, picked, score }
+  let gramCourse = 1;
+  const gramOpen = new Set(); // 펼쳐 둔 과 ("과정-과")
   function startGram(key) {
     const topic = (window.GRAMMAR || []).find(x => x.key === key);
     if (!topic) { gram = null; return; }
@@ -785,9 +787,19 @@
     const topic = gram && topics.find(x => x.key === gram.key);
     if (!topic) {
       const button = x => `<button type="button" data-act="gramtopic" data-k="${x.key}">${T(x.ko, x.en)} <span class="muted">${x.q.length}</span></button>`;
-      const groups = [...new Set(topics.map(x => x.u))].map(u =>
-        `<h3 class="gunit">${T(u + '과', 'Unit ' + u)}</h3><div class="gtopics">${topics.filter(x => x.u === u).map(button).join('')}</div>`).join('');
-      return `<section class="panel">${head}${groups}</section>`;
+      // c: 과정 번호 (Spanish 1은 생략). 위의 버튼으로 과정을 고름
+      const courseOf = x => x.c || 1;
+      const courses = [...new Set(topics.map(courseOf))].map(c =>
+        `<button type="button" data-act="gramcourse" data-v="${c}" aria-pressed="${c === gramCourse}">Spanish ${c}</button>`).join('');
+      const mine = topics.filter(x => courseOf(x) === gramCourse);
+      // 과마다 접었다 펴는 목록. 펼친 과는 문제를 풀고 돌아와도 그대로
+      const groups = [...new Set(mine.map(x => x.u))].map(u => {
+        const id = gramCourse + '-' + u, open = gramOpen.has(id), list = mine.filter(x => x.u === u);
+        return `<div><button type="button" class="gunit" data-act="gramunit" data-v="${id}" aria-expanded="${open}">
+          <span>${T(u + '과', 'Unit ' + u)}</span><span class="muted">${T(list.length + '개 주제', list.length + (list.length === 1 ? ' topic' : ' topics'))}</span></button>
+          ${open ? `<div class="gtopics">${list.map(button).join('')}</div>` : ''}</div>`;
+      }).join('');
+      return `<section class="panel">${head}<div class="seg">${courses}</div><div class="gunits">${groups}</div></section>`;
     }
     const back = `<button type="button" data-act="gramback">${T('다른 주제', 'Other topics')}</button>`;
     if (gram.n >= gram.order.length) {
@@ -1487,6 +1499,15 @@
       case 'gmode': db.settings.gameMode = b.dataset.v; save(); game = null; render(); break;
       case 'gramtopic': startGram(b.dataset.k); render(); break;
       case 'gramback': gram = null; render(); break;
+      case 'gramcourse': gramCourse = +b.dataset.v; render(); break;
+      case 'gramunit': {
+        const id = b.dataset.v;
+        if (!gramOpen.delete(id)) gramOpen.add(id);
+        render();
+        const again = document.querySelector(`[data-act="gramunit"][data-v="${id}"]`);
+        if (again) again.focus({ preventScroll: true }); // 키보드로도 이어서 쓸 수 있게
+        break;
+      }
       case 'grampick': gramPick(+b.dataset.i); break;
       case 'gramnext': if (gram) { gram.n++; gram.picked = null; render(); } break;
       case 'select':

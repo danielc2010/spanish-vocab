@@ -5,12 +5,12 @@ Quizlet에서 내보낸 단어를 붙여넣어 스페인어 단어를 외우는 
 
 ## 실행 방법
 
-1. `index.html`, `style.css`, `app.js`, `units.js`, `grammar.js`를 같은 폴더에 둡니다.
+1. `index.html`, `style.css`, `app.js`, `units.js`, `units2.js`, `grammar.js`, `grammar2.js`를 같은 폴더에 둡니다.
 2. `index.html`을 더블클릭해서 브라우저(Chrome, Edge, Safari, Firefox)로 엽니다.
 
-끝입니다. 처음 열면 교과서 0~9과 기본 단어장이 들어 있습니다(**Spanish 1 Unit 0 Vocab** ~ **Unit 9 Vocab**). 영어 뜻은 직접 붙인 것이라 수업에서 쓰는 표현과 다를 수 있습니다.
+끝입니다. 처음 열면 교과서 0~9과 기본 단어장이 들어 있습니다(**Spanish 1 Unit 0 Vocab** ~ **Unit 9 Vocab**), 그리고 **Spanish 2 Unit 1 Vocab** ~ **Unit 10 Vocab**. 영어 뜻은 직접 붙인 것이라 수업에서 쓰는 표현과 다를 수 있습니다.
 
-기본 단어장은 `app.js` 위쪽의 `SAMPLE`(4과), `SAMPLE2`(5과)와 `units.js`(나머지 과)에 있습니다. `BUILTINS`에 새 단어장을 넣으면 이미 사이트를 쓰던 사람에게도 다음에 열 때 한 번 추가됩니다. 지운 기본 단어장은 다시 생기지 않습니다.
+기본 단어장은 `app.js` 위쪽의 `SAMPLE`(4과), `SAMPLE2`(5과)와 `units.js`(나머지 과), `units2.js`(Spanish 2)에 있습니다. `BUILTINS`에 새 단어장을 넣으면 이미 사이트를 쓰던 사람에게도 다음에 열 때 한 번 추가됩니다. 지운 기본 단어장은 다시 생기지 않습니다.
 
 오른쪽 위의 **한국어 / English** 버튼으로 화면 언어를 바꿀 수 있습니다(선택한 언어는 저장됩니다). 단어장 이름과 단어 내용은 바뀌지 않습니다.
 
@@ -96,7 +96,7 @@ por favor	부탁합니다
 
 ### 문법 (베타)
 
-교과서 1~9과의 문법(ser·tener, 관사, 규칙·불규칙 동사, hay·estar, gustar, 목적어 대명사, 현재완료 등)을 과별로 4지선다로 연습합니다. 아직 만드는 중이라 틀린 내용이 있을 수 있고 결과는 저장되지 않습니다. 문제는 `grammar.js`에 있습니다.
+교과서 1~9과의 문법(ser·tener, 관사, 규칙·불규칙 동사, hay·estar, gustar, 목적어 대명사, 현재완료 등)을 과별로 4지선다로 연습합니다. 아직 만드는 중이라 틀린 내용이 있을 수 있고 결과는 저장되지 않습니다. 문법 화면 위의 버튼으로 **Spanish 1 / Spanish 2**를 고릅니다. Spanish 2는 1~10과(과거 시제, 명령형, 비교급, 목적어 대명사 등)입니다. 문제는 `grammar.js`, `grammar2.js`에 있습니다.
 
 ### 맞춤법 검사
 
@@ -130,6 +130,8 @@ style.css    스타일 (모바일/PC 반응형, 다크 모드)
 app.js       저장, 가져오기/내보내기, 학습 모드, 자동 고침
 units.js     교과서 과별 기본 단어장
 grammar.js   문법 문제
+units2.js    Spanish 2 과별 기본 단어장
+grammar2.js  Spanish 2 문법 문제
 README.md    이 문서
 ```
 

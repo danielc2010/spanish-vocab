@@ -408,9 +408,13 @@ dialog p:empty { display: none; }
 
 /* ===== 문법 (베타) ===== */
 .beta { font-size: 13px; vertical-align: middle; background: var(--gold); color: #3a0a10; border-radius: 99px; padding: 2px 10px; }
-.gunit { margin: 18px 0 8px; font-size: 16px; }
-.gtopics { display: grid; gap: 10px; }
-.gtopics button { min-height: 56px; text-align: left; }
+.gunits { display: grid; gap: 8px; margin-top: 14px; }
+.gunit { width: 100%; min-height: 48px; display: flex; align-items: center; gap: 10px; text-align: left; font-weight: 700; }
+.gunit::after { content: '▾'; margin-left: auto; }
+.gunit[aria-expanded="true"]::after { content: '▴'; }
+.gunit .muted { font-weight: 400; font-size: 14px; }
+.gtopics { display: grid; gap: 8px; margin: 8px 0 6px 14px; }
+.gtopics button { min-height: 48px; text-align: left; }
 .gopts { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .gopts button { min-height: 56px; font-size: 20px; }
 .gopts button.ok { background: var(--good-bg); border-color: var(--good); color: var(--good); opacity: 1; }
