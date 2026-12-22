@@ -659,15 +659,28 @@
 
   // 단어장 목록은 과정별로 접었다 펴는 묶음. 과별 단어장이 아닌 것은 "내 단어장"
   const setOpen = new Set(); // 펼쳐 둔 묶음 (옆 메뉴와 단어장 화면이 같이 씀)
+  // 이름을 바꾼 기본 단어장도 제 과를 찾음: 카드 대부분(70% 이상)이 그 과의 단어면 같은 과로 봄.
+  // 몇 단어만 겹치는 직접 만든 단어장은 빼려고, 그 과 단어의 절반 이상이 있어야 함
+  let builtinWords = null;
+  function unitOf(set) {
+    if (isUnit(set)) return unitNo(set);
+    builtinWords = builtinWords || BUILTINS.map(b => ({ no: unitNo(b), words: new Set(parse(b.text, '\t').rows.map(r => r.term.toLowerCase())) }));
+    const hit = builtinWords.find(b => {
+      const n = set.cards.filter(c => b.words.has(c.term.toLowerCase())).length;
+      return n >= set.cards.length * 0.7 && n >= b.words.size * 0.5;
+    });
+    return hit ? hit.no : -1;
+  }
   function setGroups(item, wrap) {
-    const s = cur(), by = new Map();
+    const s = cur(), by = new Map(), no = new Map();
     db.sets.forEach(x => {
-      const id = isUnit(x) ? 'Spanish ' + Math.floor(unitNo(x) / 100) : 'mine';
+      no.set(x, unitOf(x));
+      const id = no.get(x) >= 0 ? 'Spanish ' + Math.floor(no.get(x) / 100) : 'mine';
       if (!by.has(id)) by.set(id, []);
       by.get(id).push(x);
     });
     return [...by.keys()].sort((a, b) => (a === 'mine') - (b === 'mine') || a.localeCompare(b)).map(id => {
-      const sets = by.get(id).sort((a, b) => unitNo(a) - unitNo(b)), open = setOpen.has(id);
+      const sets = by.get(id).sort((a, b) => no.get(a) - no.get(b)), open = setOpen.has(id);
       return `<div><button type="button" class="gunit" data-act="setgroup" data-v="${id}" aria-expanded="${open}">
         <span>${id === 'mine' ? T('내 단어장', 'My sets') : id}</span><span class="muted">${T(sets.length + '개', sets.length + (sets.length === 1 ? ' set' : ' sets'))}</span>
         ${!open && sets.includes(s) ? `<span class="badge-on">${T('선택됨', 'Selected')}</span>` : ''}</button>
