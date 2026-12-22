@@ -414,3 +414,32 @@ dialog p:empty { display: none; }
 .gopts button { min-height: 56px; font-size: 20px; }
 .gopts button.ok { background: var(--good-bg); border-color: var(--good); color: var(--good); opacity: 1; }
 .gopts button.no { background: var(--bad-bg); border-color: var(--bad); color: var(--bad); opacity: 1; }
+
+/* ===== 상단 바 · 옆 메뉴 ===== */
+.top-in { flex-wrap: nowrap; justify-content: flex-start; gap: 10px; }
+.brand-name { white-space: nowrap; }
+.burger, .setchip { background: rgba(255,255,255,.14); color: #fff; border-color: rgba(255,255,255,.45); }
+.burger:hover, .setchip:hover { border-color: #fff; }
+.burger { flex: none; width: 44px; padding: 0; font-size: 22px; }
+.setchip { margin-left: auto; min-width: 0; max-width: 50%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 14px; }
+@media (max-width: 480px) { .top .logo { display: none; } .brand-name { font-size: 18px; } }
+.tabs-in { justify-content: center; }
+#menu { margin: 0 auto 0 0; padding: 0; width: min(300px, 85vw); height: 100%; max-height: 100%; border-radius: 0 18px 18px 0; background: var(--bg); color: var(--ink); }
+#menu::backdrop { background: rgba(0,0,0,.45); }
+#menu[open] { animation: menu-in .18s ease-out; }
+@keyframes menu-in { from { transform: translateX(-100%); } }
+@media (prefers-reduced-motion: reduce) { #menu[open] { animation: none; } }
+.menu-in { display: flex; flex-direction: column; gap: 10px; padding: 16px; min-height: 100%; }
+.menu-head { display: flex; justify-content: space-between; align-items: center; }
+.menu-head h3 { margin: 0; }
+.menu-label { font-size: 13px; color: var(--mute); }
+.menu-in [data-tab] { text-align: left; }
+.menu-in [data-tab][aria-current="page"] { background: var(--red); border-color: var(--red); color: #fff; }
+.menu-in .today { align-self: flex-start; margin-top: 8px; }
+.menu-in .lang { align-self: flex-start; border-color: var(--line); }
+.menu-in .lang button { color: var(--mute); }
+.menu-in .lang button[aria-pressed="true"] { background: var(--red); color: #fff; }
+.quiznav { display: flex; margin-bottom: 12px; }
+.quiznav button { flex: 1; padding: 0 6px; }
+.top .brand { flex: none; }
+@media (max-width: 480px) { .tabs button { padding: 0 12px; } }

@@ -13,33 +13,38 @@
   <!-- data-ko / data-en: 화면 언어에 따라 app.js가 글자를 바꿉니다 -->
   <header class="top">
     <div class="top-in">
+      <button type="button" class="burger" data-act="menu" aria-haspopup="dialog" aria-label="메뉴 열기" data-ko-label="메뉴 열기" data-en-label="Open menu">☰</button>
       <div class="brand">
         <span class="logo" aria-hidden="true">ñ</span>
         <span class="brand-name" data-ko="스페인어 단어장" data-en="Spanish Vocab">스페인어 단어장</span>
       </div>
-      <div class="top-right">
-        <label class="sel-wrap">
-          <span class="sr" data-ko="단어장 선택" data-en="Choose a set">단어장 선택</span>
-          <select id="setSel"></select>
-        </label>
-        <span class="today" id="today">오늘 0문제</span>
-        <div class="lang" role="group" aria-label="화면 언어 / Language">
-          <button type="button" data-act="lang" data-v="ko" lang="ko">한국어</button>
-          <button type="button" data-act="lang" data-v="en" lang="en">English</button>
-        </div>
-      </div>
+      <button type="button" class="setchip" data-act="menu" id="setChip" aria-haspopup="dialog"></button>
     </div>
   </header>
 
+  <dialog id="menu" aria-label="메뉴">
+    <div class="menu-in">
+      <div class="menu-head">
+        <h3 data-ko="메뉴" data-en="Menu">메뉴</h3>
+        <button type="button" data-act="menuclose" aria-label="닫기" data-ko-label="닫기" data-en-label="Close">✕</button>
+      </div>
+      <label class="menu-label" for="setSel" data-ko="단어장 선택" data-en="Choose a set">단어장 선택</label>
+      <select id="setSel"></select>
+      <button type="button" data-act="tab" data-tab="sets" data-ko="단어장 관리" data-en="Manage sets">단어장 관리</button>
+      <button type="button" data-act="tab" data-tab="import" data-ko="가져오기 · 내보내기" data-en="Import · Export">가져오기 · 내보내기</button>
+      <span class="today" id="today">오늘 0문제</span>
+      <div class="lang" role="group" aria-label="화면 언어 / Language">
+        <button type="button" data-act="lang" data-v="ko" lang="ko">한국어</button>
+        <button type="button" data-act="lang" data-v="en" lang="en">English</button>
+      </div>
+    </div>
+  </dialog>
+
   <nav class="tabs" aria-label="메뉴" data-ko-label="메뉴" data-en-label="Menu">
     <div class="tabs-in">
-      <button type="button" data-act="tab" data-tab="sets" data-ko="단어장" data-en="Sets">단어장</button>
-      <button type="button" data-act="tab" data-tab="import" data-ko="가져오기 · 내보내기" data-en="Import · Export">가져오기 · 내보내기</button>
       <button type="button" data-act="tab" data-tab="flash" data-ko="플래시카드" data-en="Flashcards">플래시카드</button>
-      <button type="button" data-act="tab" data-tab="choice" data-ko="객관식" data-en="Multiple choice">객관식</button>
-      <button type="button" data-act="tab" data-tab="type" data-ko="직접 입력" data-en="Type it">직접 입력</button>
-      <button type="button" data-act="tab" data-tab="game" data-ko="짝 맞추기 게임" data-en="Matching game">짝 맞추기 게임</button>
-      <button type="button" data-act="tab" data-tab="review" data-ko="오답 복습" data-en="Review mistakes">오답 복습</button>
+      <button type="button" data-act="tab" data-tab="quiz" data-ko="퀴즈" data-en="Quiz">퀴즈</button>
+      <button type="button" data-act="tab" data-tab="game" data-ko="게임" data-en="Game">게임</button>
       <button type="button" data-act="tab" data-tab="grammar" data-ko="문법 (베타)" data-en="Grammar (Beta)">문법 (베타)</button>
     </div>
   </nav>

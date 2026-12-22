@@ -612,6 +612,12 @@
     document.querySelectorAll('[data-act="lang"]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === db.settings.lang)));
   }
 
+  const QUIZ = ['choice', 'type', 'review']; // '퀴즈' 탭 안의 세 가지 방식
+  function quizNav() {
+    const seg = (v, label) => `<button type="button" data-act="tab" data-tab="${v}" aria-pressed="${tab === v}">${label}</button>`;
+    return `<div class="seg quiznav" role="group" aria-label="${T('퀴즈 방식', 'Quiz type')}">${seg('choice', T('객관식', 'Multiple choice'))}${seg('type', T('직접 입력', 'Type it'))}${seg('review', T('오답 복습', 'Mistakes'))}</div>`;
+  }
+
   function renderHeader() {
     const sel = $('#setSel');
     sel.innerHTML = db.sets.length
@@ -620,8 +626,10 @@
     sel.disabled = !db.sets.length;
     const n = db.daily[today()] || 0;
     $('#today').textContent = T('오늘 ' + n + '문제', 'Today: ' + n);
-    document.querySelectorAll('.tabs button').forEach(b => {
-      if (b.dataset.tab === tab) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
+    const set = cur();
+    $('#setChip').textContent = set ? set.name : T('단어장 없음', 'No sets');
+    document.querySelectorAll('.tabs button, #menu [data-tab]').forEach(b => {
+      if (b.dataset.tab === tab || (b.dataset.tab === 'quiz' && QUIZ.includes(tab))) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
     });
   }
 
@@ -779,7 +787,7 @@
     else if (tab === 'choice') html = viewChoice(s);
     else if (tab === 'game') html = viewGame(s);
     else html = viewType(s, tab);
-    main.innerHTML = html;
+    main.innerHTML = (QUIZ.includes(tab) ? quizNav() : '') + html;
     if (tab === 'import') { updatePreview(); }
     if ((tab === 'type' || tab === 'review') && s && s.cards.length) bindType(s, tab);
   }
@@ -1427,7 +1435,12 @@
       case 'lang':
         db.settings.lang = b.dataset.v; save(); render(); break;
       case 'tab':
-        tab = b.dataset.tab; db.settings.tab = tab; game = null; gram = null; save(); render(); window.scrollTo(0, 0); break;
+        tab = b.dataset.tab === 'quiz' ? (db.settings.quiz || 'choice') : b.dataset.tab;
+        if (QUIZ.includes(tab)) db.settings.quiz = tab;
+        if ($('#menu').open) $('#menu').close();
+        db.settings.tab = tab; game = null; gram = null; save(); render(); window.scrollTo(0, 0); break;
+      case 'menu': if ($('#menu').showModal) $('#menu').showModal(); else $('#menu').setAttribute('open', ''); break;
+      case 'menuclose': $('#menu').close(); break;
       case 'gtile': gameTap(+b.dataset.i); break;
       case 'gnew': game = null; render(); break;
       case 'gmode': db.settings.gameMode = b.dataset.v; save(); game = null; render(); break;
@@ -1624,8 +1637,10 @@
     }
   });
 
+  // 메뉴 바깥(어두운 부분)을 누르면 닫힘
+  $('#menu').addEventListener('click', e => { if (e.target === $('#menu')) $('#menu').close(); });
   $('#setSel').addEventListener('change', e => {
-    db.current = e.target.value; save(); render();
+    db.current = e.target.value; save(); $('#menu').close(); render();
   });
 
   // 단축키
