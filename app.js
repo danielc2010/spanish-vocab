@@ -27,6 +27,23 @@
 
   /* ================= 기본 단어장 (처음 열 때 들어 있음, 탭 구분) ================= */
   const SAMPLE_NAME = 'Spanish 1 Unit 4 Vocab';
+  // 교과서 4과 Vocabulario 쪽에는 있는데 수업 단어 목록에는 없던 것
+  const UNIT4_BOOK = [
+    'un gorro\tbeanie',
+    'estampado/a\tpatterned',
+    'llevar\tto wear, to carry',
+    'llevarse\tto take, to buy',
+    'ir de compras\tto go shopping',
+    'ir de viaje\tto go on a trip',
+    'ir al gimnasio\tto go to the gym',
+    'ir al extranjero\tto go abroad',
+    'ir al mercado\tto go to the market',
+    'ir a la playa\tto go to the beach',
+    'ir a la universidad\tto go to university',
+    'ir a un hotel\tto go to a hotel',
+    'ir a un cámping\tto go to a campsite',
+    'ir a una tienda\tto go to a shop'
+  ];
   const SAMPLE = [
     'blanco/a\twhite',
     'amarillo/a\tyellow',
@@ -106,7 +123,8 @@
     'mucho + noun\ta lot of',
     'muy + adj.\tvery',
     'tener que + infinitive\tto have to do something',
-    'preferir\tto prefer'
+    'preferir\tto prefer',
+    ...UNIT4_BOOK
   ].join('\n');
 
   // 교과서 페이지: 외모 · 성격 · 음악 · 가족
@@ -193,10 +211,14 @@
   ].join('\n');
 
   // 기본 단어장 목록. id는 한 번 넣은 단어장을 다시 넣지 않으려고 씀 (지운 단어장은 되살리지 않음)
+  // 과 번호 (0과 포함). 과별 단어장이 아니면 -1
+  const unitNo = x => { const m = /^Spanish 1 Unit (\d+) Vocab$/.exec(x.name); return m ? +m[1] : -1; };
+  const isUnit = x => unitNo(x) >= 0;
   const BUILTINS = [
     { key: 'unit4', name: SAMPLE_NAME, text: SAMPLE },
-    { key: 'descr-music-family', name: SAMPLE2_NAME, text: SAMPLE2 }
-  ];
+    { key: 'descr-music-family', name: SAMPLE2_NAME, text: SAMPLE2 },
+    ...(window.UNITS || [])   // 나머지 과는 units.js
+  ].sort((a, b) => unitNo(a) - unitNo(b));
 
   /* ================= 가져오기 파서 ================= */
   // 한 줄 = 카드 하나, 줄마다 "첫 번째" 구분자에서만 나눔 (뜻 안의 쉼표는 그대로 유지)
@@ -247,6 +269,7 @@
   // 예전부터 쓰던 사람은 첫 기본 단어장(Unit 4)을 이미 받았거나 직접 가져왔으니 다시 넣지 않음
   if (!db.builtins) db.builtins = ['unit4'];
   // 아직 받지 않은 기본 단어장을 추가
+  const setCount = db.sets.length;
   BUILTINS.forEach(b => {
     if (db.builtins.includes(b.key)) return;
     const s = { id: uid(), name: b.name, cards: parse(b.text, '\t').rows.map(x => makeCard(x.term, x.def)), created: Date.now() };
@@ -270,6 +293,22 @@
       if (c.term === 'una camisa' && c.def === 'blous') c.def = 'shirt';
     });
   });
+  // 이미 있는 Unit 4 단어장에 교과서 단어를 한 번만 덧붙임 (기존 단어·기록은 그대로)
+  if (!db.builtins.includes('unit4-book')) {
+    db.sets.filter(s => s.name === SAMPLE_NAME).forEach(s => {
+      const have = new Set(s.cards.map(c => c.term.toLowerCase()));
+      parse(UNIT4_BOOK.join('\n'), '\t').rows.forEach(x => {
+        if (!have.has(x.term.toLowerCase())) s.cards.push(makeCard(x.term, x.def));
+      });
+    });
+    db.builtins.push('unit4-book');
+  }
+  // 과별 단어장이 새로 들어왔으면 과 번호 순서로 정리 (직접 만든 단어장의 자리는 그대로)
+  if (db.sets.length > setCount) {
+    const units = db.sets.filter(isUnit).sort((a, b) => unitNo(a) - unitNo(b));
+    let k = 0;
+    db.sets = db.sets.map(s => isUnit(s) ? units[k++] : s);
+  }
   fixUp(db);
 
   let warnedStorage = false;
@@ -742,11 +781,13 @@
   function viewGrammar() {
     const topics = window.GRAMMAR || [];
     const head = `<h2>${T('문법', 'Grammar')} <span class="beta">Beta</span></h2>
-      <p class="hint">${T('아직 만드는 중인 기능이에요. 문제가 적고, 틀린 내용이 있을 수 있어요. 기록은 저장되지 않아요.', 'This is still being built. There are only a few questions, some may have mistakes, and results are not saved.')}</p>`;
+      <p class="hint">${T('아직 만드는 중인 기능이에요. 틀린 내용이 있을 수 있어요. 기록은 저장되지 않아요.', 'This is still being built. Some questions may have mistakes, and results are not saved.')}</p>`;
     const topic = gram && topics.find(x => x.key === gram.key);
     if (!topic) {
-      return `<section class="panel">${head}<div class="gtopics">${topics.map(x =>
-        `<button type="button" data-act="gramtopic" data-k="${x.key}">${T(x.ko, x.en)} <span class="muted">${x.q.length}</span></button>`).join('')}</div></section>`;
+      const button = x => `<button type="button" data-act="gramtopic" data-k="${x.key}">${T(x.ko, x.en)} <span class="muted">${x.q.length}</span></button>`;
+      const groups = [...new Set(topics.map(x => x.u))].map(u =>
+        `<h3 class="gunit">${T(u + '과', 'Unit ' + u)}</h3><div class="gtopics">${topics.filter(x => x.u === u).map(button).join('')}</div>`).join('');
+      return `<section class="panel">${head}${groups}</section>`;
     }
     const back = `<button type="button" data-act="gramback">${T('다른 주제', 'Other topics')}</button>`;
     if (gram.n >= gram.order.length) {

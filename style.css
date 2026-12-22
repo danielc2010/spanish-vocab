@@ -408,6 +408,7 @@ dialog p:empty { display: none; }
 
 /* ===== 문법 (베타) ===== */
 .beta { font-size: 13px; vertical-align: middle; background: var(--gold); color: #3a0a10; border-radius: 99px; padding: 2px 10px; }
+.gunit { margin: 18px 0 8px; font-size: 16px; }
 .gtopics { display: grid; gap: 10px; }
 .gtopics button { min-height: 56px; text-align: left; }
 .gopts { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
