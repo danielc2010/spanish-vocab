@@ -671,9 +671,12 @@
     });
     return hit ? hit.no : -1;
   }
+  // 듣는 수업에 맞춰 Spanish 1 또는 2를 숨김 (db.settings.hideCourse). 직접 만든 단어장은 항상 보이고, 기록은 그대로
+  const courseOfSet = set => Math.max(0, Math.floor(unitOf(set) / 100));
+  const isHidden = set => !!db.settings.hideCourse && courseOfSet(set) === db.settings.hideCourse;
   function setGroups(item, wrap) {
     const s = cur(), by = new Map(), no = new Map();
-    db.sets.forEach(x => {
+    db.sets.filter(x => !isHidden(x)).forEach(x => {
       no.set(x, unitOf(x));
       const id = no.get(x) >= 0 ? 'Spanish ' + Math.floor(no.get(x) / 100) : 'mine';
       if (!by.has(id)) by.set(id, []);
@@ -694,6 +697,8 @@
       ? setGroups(s => `<button type="button" data-act="pick" data-id="${esc(s.id)}"${s.id === curId ? ' aria-current="true"' : ''}>${esc(s.name)} <span class="muted">${s.cards.length}</span></button>`,
         items => `<div class="gtopics">${items}</div>`)
       : `<p class="muted">${T('단어장 없음', 'No sets')}</p>`;
+    const off = db.settings.hideCourse || 0;
+    $('#setSel').innerHTML += `<div class="course-hide">${[1, 2].map(c => `<button type="button" data-act="hidecourse" data-v="${c}"${off && off !== c ? ' disabled' : ''}>${off === c ? T(`Spanish ${c} 보이기`, `Show Spanish ${c}`) : T(`Spanish ${c} 숨기기`, `Hide Spanish ${c}`)}</button>`).join('')}</div>`;
     const n = db.daily[today()] || 0;
     $('#today').textContent = T('오늘 ' + n + '문제', 'Today: ' + n);
     const set = cur();
@@ -812,7 +817,9 @@
     gram = { key, order, n: 0, picked: null, score: 0 };
   }
   function viewGrammar() {
-    const topics = window.GRAMMAR || [];
+    const off = db.settings.hideCourse || 0;
+    const topics = (window.GRAMMAR || []).filter(x => (x.c || 1) !== off);
+    if (gramCourse === off) gramCourse = 3 - off;
     const head = `<h2>${T('문법', 'Grammar')} <span class="beta">Beta</span></h2>
       <p class="hint">${T('아직 만드는 중인 기능이에요. 틀린 내용이 있을 수 있어요. 기록은 저장되지 않아요.', 'This is still being built. Some questions may have mistakes, and results are not saved.')}</p>`;
     const topic = gram && topics.find(x => x.key === gram.key);
@@ -858,6 +865,11 @@
 
   function render() {
     applyStatic();
+    // 고른 단어장이 숨긴 과정이면 보이는 단어장으로 옮김
+    if (cur() && isHidden(cur())) {
+      const next = db.sets.find(x => courseOfSet(x) && !isHidden(x)) || db.sets.find(x => !isHidden(x));
+      if (next) { db.current = next.id; save(); }
+    }
     renderHeader();
     spell = null;
     const s = cur();
@@ -1067,6 +1079,7 @@
     const s = { id: uid(), name, cards: r.rows.map(x => makeCard(x.term, x.def)), created: Date.now() };
     db.sets.push(s);
     db.current = s.id;
+    if (isHidden(s)) db.settings.hideCourse = 0; // 방금 가져온 단어장이 안 보이면 안 됨
     buildDict();
     impDraft = { name: '', text: '', sep: impDraft.sep, custom: impDraft.custom };
     tab = 'sets'; db.settings.tab = tab;
@@ -1546,6 +1559,14 @@
         if (!setOpen.delete(id)) setOpen.add(id);
         if (inMenu) renderHeader(); else render(); // 메뉴에서는 뒤 화면을 다시 그리지 않음
         const again = (inMenu ? $('#menu') : main).querySelector(`[data-act="setgroup"][data-v="${id}"]`);
+        if (again) again.focus({ preventScroll: true });
+        break;
+      }
+      case 'hidecourse': {
+        const v = +b.dataset.v;
+        db.settings.hideCourse = db.settings.hideCourse === v ? 0 : v;
+        save(); game = null; render();
+        const again = document.querySelector(`[data-act="hidecourse"][data-v="${v}"]`);
         if (again) again.focus({ preventScroll: true });
         break;
       }
