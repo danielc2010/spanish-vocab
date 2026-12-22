@@ -415,6 +415,11 @@ dialog p:empty { display: none; }
 .gunit .muted { font-weight: 400; font-size: 14px; }
 .gtopics { display: grid; gap: 8px; margin: 8px 0 6px 14px; }
 .gtopics button { min-height: 48px; text-align: left; }
+.setgroups, .menu-sets { display: grid; gap: 8px; }
+.setgroups .setlist { margin: 8px 0 6px; }
+.menu-sets .gtopics button { font-size: 14px; }
+.menu-sets [aria-current="true"] { background: var(--red); border-color: var(--red); color: #fff; }
+.menu-sets [aria-current="true"] .muted { color: inherit; }
 .gopts { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .gopts button { min-height: 56px; font-size: 20px; }
 .gopts button.ok { background: var(--good-bg); border-color: var(--good); color: var(--good); opacity: 1; }

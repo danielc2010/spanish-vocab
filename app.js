@@ -657,12 +657,30 @@
     return `<div class="seg quiznav" role="group" aria-label="${T('퀴즈 방식', 'Quiz type')}">${seg('choice', T('객관식', 'Multiple choice'))}${seg('type', T('직접 입력', 'Type it'))}${seg('review', T('오답 복습', 'Mistakes'))}</div>`;
   }
 
+  // 단어장 목록은 과정별로 접었다 펴는 묶음. 과별 단어장이 아닌 것은 "내 단어장"
+  const setOpen = new Set(); // 펼쳐 둔 묶음 (옆 메뉴와 단어장 화면이 같이 씀)
+  function setGroups(item, wrap) {
+    const s = cur(), by = new Map();
+    db.sets.forEach(x => {
+      const id = isUnit(x) ? 'Spanish ' + Math.floor(unitNo(x) / 100) : 'mine';
+      if (!by.has(id)) by.set(id, []);
+      by.get(id).push(x);
+    });
+    return [...by.keys()].sort((a, b) => (a === 'mine') - (b === 'mine') || a.localeCompare(b)).map(id => {
+      const sets = by.get(id).sort((a, b) => unitNo(a) - unitNo(b)), open = setOpen.has(id);
+      return `<div><button type="button" class="gunit" data-act="setgroup" data-v="${id}" aria-expanded="${open}">
+        <span>${id === 'mine' ? T('내 단어장', 'My sets') : id}</span><span class="muted">${T(sets.length + '개', sets.length + (sets.length === 1 ? ' set' : ' sets'))}</span>
+        ${!open && sets.includes(s) ? `<span class="badge-on">${T('선택됨', 'Selected')}</span>` : ''}</button>
+        ${open ? wrap(sets.map(item).join('')) : ''}</div>`;
+    }).join('');
+  }
+
   function renderHeader() {
-    const sel = $('#setSel');
-    sel.innerHTML = db.sets.length
-      ? db.sets.map(s => `<option value="${esc(s.id)}"${s.id === (cur() || {}).id ? ' selected' : ''}>${esc(s.name)} (${s.cards.length})</option>`).join('')
-      : `<option value="">${T('단어장 없음', 'No sets')}</option>`;
-    sel.disabled = !db.sets.length;
+    const curId = (cur() || {}).id;
+    $('#setSel').innerHTML = db.sets.length
+      ? setGroups(s => `<button type="button" data-act="pick" data-id="${esc(s.id)}"${s.id === curId ? ' aria-current="true"' : ''}>${esc(s.name)} <span class="muted">${s.cards.length}</span></button>`,
+        items => `<div class="gtopics">${items}</div>`)
+      : `<p class="muted">${T('단어장 없음', 'No sets')}</p>`;
     const n = db.daily[today()] || 0;
     $('#today').textContent = T('오늘 ' + n + '문제', 'Today: ' + n);
     const set = cur();
@@ -857,7 +875,7 @@
   /* ---------- 단어장 ---------- */
   function viewSets() {
     const s = cur();
-    const list = db.sets.length ? `<ul class="setlist">${db.sets.map(set => {
+    const item = set => {
       const n = set.cards.length, m = set.cards.filter(mastered).length;
       const p = n ? Math.round(m / n * 100) : 0;
       const on = s && set.id === s.id;
@@ -870,7 +888,9 @@
           <button type="button" data-act="rename" data-id="${esc(set.id)}">${T('이름 변경', 'Rename')}</button>
           <button type="button" class="bad" data-act="del" data-id="${esc(set.id)}">${T('삭제', 'Delete')}</button>
         </div></li>`;
-    }).join('')}</ul>` : `<p class="muted">${T('아직 단어장이 없어요.', "You don't have any sets yet.")}</p>`;
+    };
+    const list = db.sets.length ? `<div class="setgroups">${setGroups(item, items => `<ul class="setlist">${items}</ul>`)}</div>`
+      : `<p class="muted">${T('아직 단어장이 없어요.', "You don't have any sets yet.")}</p>`;
 
     let detail = '';
     if (s) {
@@ -1508,6 +1528,15 @@
         if (again) again.focus({ preventScroll: true }); // 키보드로도 이어서 쓸 수 있게
         break;
       }
+      case 'setgroup': {
+        const id = b.dataset.v, inMenu = !!b.closest('#menu');
+        if (!setOpen.delete(id)) setOpen.add(id);
+        if (inMenu) renderHeader(); else render(); // 메뉴에서는 뒤 화면을 다시 그리지 않음
+        const again = (inMenu ? $('#menu') : main).querySelector(`[data-act="setgroup"][data-v="${id}"]`);
+        if (again) again.focus({ preventScroll: true });
+        break;
+      }
+      case 'pick': db.current = b.dataset.id; save(); $('#menu').close(); render(); break;
       case 'grampick': gramPick(+b.dataset.i); break;
       case 'gramnext': if (gram) { gram.n++; gram.picked = null; render(); } break;
       case 'select':
@@ -1701,10 +1730,6 @@
 
   // 메뉴 바깥(어두운 부분)을 누르면 닫힘
   $('#menu').addEventListener('click', e => { if (e.target === $('#menu')) $('#menu').close(); });
-  $('#setSel').addEventListener('change', e => {
-    db.current = e.target.value; save(); $('#menu').close(); render();
-  });
-
   // 단축키
   document.addEventListener('keydown', e => {
     if (e.ctrlKey || e.metaKey || e.altKey) return;
