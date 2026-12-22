@@ -26,17 +26,17 @@
   const T = (ko, en) => (db && db.settings.lang === 'en') ? en : ko;
 
   /* ================= 기본 단어장 (처음 열 때 들어 있음, 탭 구분) ================= */
-  const SAMPLE_NAME = 'Unit 4: colores, números, ropa';
+  const SAMPLE_NAME = 'Spanish 1 Unit 4 Vocab';
   const SAMPLE = [
     'blanco/a\twhite',
-    'amarillio/a\tyellow',
+    'amarillo/a\tyellow',
     'rojo/a\tred',
     'negro/a\tblack',
     'azul/es\tblue',
-    'marron/ones\tbrown',
+    'marrón/ones\tbrown',
     'naranja\torange',
     'rosa/s\tpink',
-    'pulpura, lila/s\tpurple',
+    'púrpura, lila/s\tpurple',
     'verde/s\tgreen',
     'gris/es\tgrey',
     'beis\tbeige',
@@ -62,26 +62,26 @@
     'doscientos mil\t200,000',
     'un millón\t1,000,000',
     'dos millones\t2,000,000',
-    'mill millones\t1,000,000,000',
+    'mil millones\t1,000,000,000',
     'un jersey\tjumper',
     'un bolso\tpurse',
-    'unos vapueros\tjeans',
+    'unos vaqueros\tjeans',
     'unas zapatillas\tsneakers',
-    'un camiseta\tt-shirt',
+    'una camiseta\tt-shirt',
     'Poloche\tpolo shirt',
     'unas pulseras\tbracelets',
-    'brasalete\tbracelet',
+    'brazalete\tbracelet',
     'un vestido\tdress',
     'unos pantalones\tpants',
     'unos zapatos\tshoes',
     'una bufanda\tscarf',
-    'un gorra\tcap',
-    'una comisa\tblous',
+    'una gorra\tcap',
+    'una camisa\tshirt',
     'una falda\tskirt',
     'un abrigo\tcoat',
     'unas botas\tboots',
     'unas gafas\tglasses',
-    'una cahqueta\tjacket',
+    'una chaqueta\tjacket',
     'un cinturón\tbelt',
     'unas sandalias\tsandals',
     'bonito/a\tpretty',
@@ -254,6 +254,20 @@
   });
   // 예전 이름으로 저장된 기본 단어장은 새 이름으로 바꿈 (단어·기록은 그대로)
   db.sets.forEach(s => { if (s.name === 'Aspecto, carácter, música, familia') s.name = SAMPLE2_NAME; });
+  // Unit 4: 이름 변경 + 오타 수정 (단어별 기록은 그대로)
+  const UNIT4_FIX = {
+    'amarillio/a': 'amarillo/a', 'marron/ones': 'marrón/ones', 'pulpura, lila/s': 'púrpura, lila/s',
+    'mill millones': 'mil millones', 'unos vapueros': 'unos vaqueros', 'un camiseta': 'una camiseta',
+    'brasalete': 'brazalete', 'un gorra': 'una gorra', 'una comisa': 'una camisa', 'una cahqueta': 'una chaqueta'
+  };
+  db.sets.forEach(s => {
+    if (s.name !== 'Unit 4: colores, números, ropa') return;
+    s.name = SAMPLE_NAME;
+    s.cards.forEach(c => {
+      if (UNIT4_FIX[c.term]) c.term = UNIT4_FIX[c.term];
+      if (c.term === 'una camisa' && c.def === 'blous') c.def = 'shirt';
+    });
+  });
   fixUp(db);
 
   let warnedStorage = false;
