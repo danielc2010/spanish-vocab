@@ -740,51 +740,454 @@
     });
   }
 
-  /* ================= 짝 맞추기 게임 ================= */
-  // open: 앞면이 보이는 채로 빨리 맞추기 / hidden: 뒤집힌 카드를 기억해서 맞추기
+  /* ================= 게임 ================= */
+  // open: 앞면이 보이는 채로 빨리 맞추기 / hidden: 뒤집힌 카드를 기억해서 맞추기 / yn: 예·아니요 / cross: 가로세로 낱말 / search: 낱말 찾기
+  // 한 번 나온 단어는 단어장의 단어가 다 나올 때까지 그 게임에 다시 안 나옴 (단어장의 seen[게임]에 카드 id 저장)
+  const GAMES = { open: ['빨리 맞추기', 'Speed match'], hidden: ['기억해서 맞추기', 'Memory flip'], yn: ['예 / 아니요', 'Yes or No'], cross: ['가로세로 낱말', 'Crossword'], search: ['낱말 찾기', 'Word search'] };
   let game = null, gameClock = null;
-  function newGame(s) {
-    const mode = db.settings.gameMode === 'hidden' ? 'hidden' : 'open';
-    const pool = s.cards.slice(), chosen = [], terms = new Set(), defs = new Set();
-    while (chosen.length < 6 && pool.length) {
-      const c = pick(pool);           // 많이 틀린 단어가 더 자주 나옴
+  const gameMode = () => GAMES[db.settings.gameMode] ? db.settings.gameMode : 'open';
+  // 겹치는 뜻이나 글자가 없게 n개 고름. 많이 틀린 단어가 먼저 나올 때가 많음
+  function drawFrom(cards, n, got, keyOf) {
+    const pool = cards.slice(), out = got.slice(), keys = new Set(out.flatMap(keyOf));
+    while (out.length < n && pool.length) {
+      const c = pick(pool);
       pool.splice(pool.indexOf(c), 1);
-      const a = norm(c.term), b = norm(c.def);
-      if (terms.has(a) || defs.has(b)) continue; // 뜻이 같은 단어는 한 판에 하나만
-      terms.add(a); defs.add(b); chosen.push(c);
+      const k = keyOf(c);
+      if (k.some(x => keys.has(x))) continue;
+      k.forEach(x => keys.add(x)); out.push(c);
     }
-    const tiles = [];
-    chosen.forEach(c => tiles.push({ id: c.id, es: true, text: c.term }, { id: c.id, es: false, text: c.def }));
-    for (let i = tiles.length - 1; i > 0; i--) {
-      const j = Math.floor(Math.random() * (i + 1));
-      [tiles[i], tiles[j]] = [tiles[j], tiles[i]];
-    }
-    game = { setId: s.id, mode, tiles, sel: [], done: new Set(), tries: 0, start: 0, end: 0, wait: null, record: false };
+    return out;
+  }
+  const cardKeys = c => ['t:' + norm(c.term), 'd:' + norm(c.def)];
+  // 아직 안 나온 단어에서 고름. 3개도 안 남았으면 나왔던 단어로 채우고 새 바퀴를 시작 (wrap)
+  function drawCards(s, mode, cards, n, keyOf) {
+    const used = new Set((s.seen || {})[mode]);
+    const fresh = drawFrom(cards.filter(c => !used.has(c.id)), n, [], keyOf || cardKeys);
+    if (fresh.length >= 3) return { list: fresh, wrap: false };
+    return { list: drawFrom(cards.filter(c => used.has(c.id)), n, fresh, keyOf || cardKeys), wrap: true };
+  }
+  // 화면에 나온 단어를 '나옴'으로 기록. 그리는 중에는 부르지 않음 (저장하기 때문)
+  function gameUse(ids) {
+    const s = db.sets.find(x => x.id === game.setId);
+    if (!s) return;
+    const all = s.seen = s.seen || {}, had = game.wrap ? [] : all[game.mode] || [];
+    game.wrap = false;
+    all[game.mode] = [...new Set(had.concat(ids))];
+    save();
+  }
+  function gameUseAll() {
+    if (!game || game.used || game.none) return;
+    game.used = true;
+    gameUse(game.mode === 'yn' ? game.qs.slice(0, game.n + 1).map(q => q.id) : game.mode === 'cross' || game.mode === 'search' ? game.words.map(w => w.id) : game.tiles.map(x => x.id));
+  }
+  function newGame(s) {
+    const mode = gameMode();
+    clearInterval(gameClock);
+    game = { setId: s.id, mode };
+    if (mode === 'yn') return newYesNo(s);
+    if (mode === 'cross') return newCross(s);
+    if (mode === 'search') return newSearch(s);
+    const { list, wrap } = drawCards(s, mode, s.cards, 6), tiles = [];
+    list.forEach(c => tiles.push({ id: c.id, es: true, text: c.term }, { id: c.id, es: false, text: c.def }));
+    // 마지막 판이 6쌍보다 적으면 기록은 남기지 않음 (쉬워서 불공평함)
+    Object.assign(game, { wrap, full: list.length >= Math.min(6, s.cards.length), tiles: shuffle(tiles), sel: [], done: new Set(), tries: 0, start: 0, end: 0, wait: null, record: false });
   }
   const gameSec = () => game.start ? Math.floor(((game.end || Date.now()) - game.start) / 1000) : 0;
   const gameStat = () => T(`${gameSec()}초 · ${game.tries}번 시도`, `${gameSec()}s · tries: ${game.tries}`);
   function viewGame(s) {
     if (!game || game.setId !== s.id) newGame(s);
+    const m = game.mode;
+    const body = game.none ? `<p class="hint">${T('이 단어장에는 이 게임을 할 만한 단어가 모자라요. 다른 단어장을 골라 보세요.', "This set doesn't have enough words that fit this game. Try another set.")}</p>`
+      : m === 'yn' ? viewYesNo() : m === 'cross' ? viewCross() : m === 'search' ? viewSearch() : viewMatch(s);
+    return `<section class="panel">
+      <div class="gmodes" role="group" aria-label="${T('게임 고르기', 'Choose a game')}">${Object.keys(GAMES).map(v => `<button type="button" data-act="gmode" data-v="${v}" aria-pressed="${m === v}">${L(GAMES[v])}</button>`).join('')}</div>
+      ${body}
+      ${game.none ? '' : `<div class="row between gfoot"><span class="hint">${T('단어장의 단어가 다 나올 때까지 같은 단어는 다시 안 나와요.', "Words don't repeat until you've seen the whole set.")}</span>
+        <button type="button" data-act="gnew">${T('새 게임', 'New game')}</button></div>`}
+    </section>`;
+  }
+  function viewMatch(s) {
     const hidden = game.mode === 'hidden';
     const best = (s.best || {})[game.mode];
     const bestText = best == null ? '' : hidden ? T(`최고 기록: ${best}번 시도`, `Best: ${best} tries`) : T(`최고 기록: ${best}초`, `Best: ${best}s`);
-    const seg = (v, label) => `<button type="button" data-act="gmode" data-v="${v}" aria-pressed="${game.mode === v}">${label}</button>`;
     const tiles = game.tiles.map((x, i) => {
       const done = game.done.has(x.id), on = game.sel.includes(i);
       const down = hidden && !done && !on;
       return `<button type="button" class="tile${done ? ' done' : ''}${on ? ' on' : ''}${down ? ' down' : ''}" data-act="gtile" data-i="${i}"${done ? ' disabled' : ''}${down ? ` aria-label="${T('뒤집힌 카드', 'Face-down card')} ${i + 1}"` : `${x.es ? ' lang="es"' : ''}`}>${down ? '?' : esc(x.text)}</button>`;
     }).join('');
     const over = game.end ? `<div class="fb right"><h3>${game.record ? T('새 기록!', 'New best!') : T('다 맞췄어요!', 'All matched!')}</h3><p>${gameStat()}</p></div>` : '';
-    return `<section class="panel">
-      <div class="toolbar"><div class="seg" role="group" aria-label="${T('게임 방식', 'Game mode')}">${seg('open', T('빨리 맞추기', 'Speed match'))}${seg('hidden', T('기억해서 맞추기', 'Memory flip'))}</div>
-        <button type="button" data-act="gnew">${T('새 게임', 'New game')}</button></div>
-      <p class="hint">${hidden ? T('카드를 두 장씩 뒤집어 단어와 뜻의 짝을 찾으세요.', 'Flip two cards at a time to find each word and its meaning.')
+    return `<p class="hint">${hidden ? T('카드를 두 장씩 뒤집어 단어와 뜻의 짝을 찾으세요.', 'Flip two cards at a time to find each word and its meaning.')
         : T('단어와 뜻을 차례로 눌러 짝을 맞추세요.', 'Tap a word and then its meaning.')}</p>
       <p class="gstat"><span id="gStat">${gameStat()}</span> <span class="muted">${bestText}</span></p>
       <div class="tiles">${tiles}</div>
-      ${over}
-    </section>`;
+      ${over}`;
   }
+
+  /* ---------- 예 / 아니요 ---------- */
+  function newYesNo(s) {
+    const { list, wrap } = drawCards(s, 'yn', s.cards, 10);
+    const parts = d => d.split(/[,;\/]/).map(norm).filter(Boolean);
+    const shown = new Set();
+    const yes = shuffle(list.map((_, i) => i % 2 === 0)); // 예와 아니요를 반씩
+    const qs = list.map((c, i) => {
+      const mine = parts(c.def);
+      // 뜻이 일부라도 겹치거나 같은 단어의 다른 뜻이면 가짜 뜻으로 쓰지 않음
+      const fake = yes[i] ? null : shuffle(s.cards.filter(x => norm(x.term) !== norm(c.term) && !shown.has(norm(x.def)) && !parts(x.def).some(p => mine.includes(p))))[0];
+      const def = fake ? fake.def : c.def;
+      shown.add(norm(def));
+      return { id: c.id, term: c.term, def: c.def, shown: def, yes: !fake };
+    });
+    Object.assign(game, { wrap, qs, n: 0, picked: null, missed: [], none: qs.length < 2 });
+  }
+  function viewYesNo() {
+    const total = game.qs.length, q = game.qs[game.n];
+    if (!q) {
+      const ok = total - game.missed.length;
+      return `<div class="fb ${ok === total ? 'right' : 'almost'}"><h3>${ok} / ${total}</h3><p>${ok === total ? T('다 맞았어요!', 'All correct!') : T('다시 볼 단어', 'Look at these again')}</p>
+        ${game.missed.map(x => `<p><b lang="es">${esc(x.term)}</b> = ${esc(x.def)}</p>`).join('')}</div>`;
+    }
+    const done = game.picked != null, right = game.picked === q.yes;
+    const btn = (v, label) => `<button type="button" data-act="ynpick" data-v="${v ? 1 : 0}" class="${done && v === q.yes ? 'ok' : done && v === game.picked ? 'no' : ''}"${done ? ' disabled' : ''}>${label}</button>`;
+    return `<div class="toolbar"><span class="qlabel">${T('이 뜻이 맞나요?', 'Is this the right meaning?')}</span><span class="count">${game.n + 1} / ${total}</span></div>
+      <div class="prompt ynterm" lang="es">${esc(q.term)}</div><p class="yndef">= ${esc(q.shown)}</p>
+      <div class="ynbtns">${btn(true, T('예', 'Yes'))}${btn(false, T('아니요', 'No'))}</div>
+      ${done ? `<div class="fb ${right ? 'right' : 'wrong'}"><h3>${right ? T('정답!', 'Correct!') : T('오답', 'Wrong')}</h3><p><span lang="es">${esc(q.term)}</span> = <b>${esc(q.def)}</b></p></div>
+        <div class="row end" style="margin-top:12px"><button type="button" class="primary" id="ynNext" data-act="ynnext">${game.n + 1 < total ? T('다음', 'Next') : T('결과 보기', 'See score')}</button></div>`
+        : `<p class="hint hide-sm" style="margin-top:12px">${T('Y / N 키로도 답할 수 있어요.', 'You can also press Y or N.')}</p>`}`;
+  }
+  function ynPick(yes) {
+    const q = game && game.mode === 'yn' && !game.none && game.qs[game.n];
+    if (!q || game.picked != null) return;
+    game.picked = yes;
+    if (yes !== q.yes) game.missed.push(q);
+    gameUse([q.id]);
+    render();
+    const n = $('#ynNext'); if (n) n.focus({ preventScroll: true });
+  }
+
+  /* ---------- 가로세로 낱말과 낱말 찾기에 쓸 단어 ---------- */
+  const gridKey = t => Array.from(t.normalize('NFC').toUpperCase()).map(ch => ch === 'Ñ' ? ch : strip(ch)).join('');
+  // 'el abrigo' → ABRIGO, 'rojo/a' → ROJO, 'Hace calor.' → HACECALOR (4, 5). 못 쓰는 단어는 null
+  function gridWord(c) {
+    const t = c.term.split(' / ')[0].replace(/\(.*?\)/g, ' ').replace(/[¿¡?!.;:"“”…]/g, ' ').trim();
+    let ws = t.split(/\s+/).map(w => w.split('/')[0]);
+    if (ws.length > 1 && /^(el|la|los|las|un|una|unos|unas)$/i.test(ws[0])) ws = ws.slice(1);
+    const w = gridKey(ws.join(''));
+    return /^[A-ZÑ]{3,12}$/.test(w) ? { id: c.id, w, lens: ws.map(x => x.length).join(', '), show: c.term, def: c.def, right: c.right, wrong: c.wrong, card: c } : null;
+  }
+  function drawWords(s, mode, n) {
+    const by = new Map();
+    s.cards.forEach(c => { const g = gridWord(c); if (g) by.set(c.id, g); });
+    const { list, wrap } = drawCards(s, mode, s.cards.filter(c => by.has(c.id)), n, c => ['w:' + by.get(c.id).w, 'd:' + norm(c.def)]);
+    return { list: list.map(c => { const { id, w, lens, show, def } = by.get(c.id); return { id, w, lens, show, def, done: false }; }), wrap };
+  }
+
+  /* ---------- 가로세로 낱말 ---------- */
+  const CW_MAX = 12, CW_WORDS = 8;
+  function buildCross(cands) {
+    let best = null;
+    for (let t = 0; t < 60; t++) {
+      const grid = new Map(), placed = [];
+      let r0 = 0, r1 = 0, c0 = 0, c1 = 0;
+      const put = (x, r, c, down) => {
+        for (let i = 0; i < x.w.length; i++) {
+          const k = (down ? r + i : r) + ',' + (down ? c : c + i), g = grid.get(k) || { ch: x.w[i] };
+          g[down ? 'd' : 'a'] = true; grid.set(k, g);
+        }
+        placed.push({ x, r, c, down });
+        r0 = Math.min(r0, r); c0 = Math.min(c0, c);
+        r1 = Math.max(r1, down ? r + x.w.length - 1 : r); c1 = Math.max(c1, down ? c : c + x.w.length - 1);
+      };
+      const fits = (w, r, c, down) => {
+        const at = i => grid.get((down ? r + i : r) + ',' + (down ? c : c + i));
+        const er = down ? r + w.length - 1 : r, ec = down ? c : c + w.length - 1;
+        if (Math.max(r1, er) - Math.min(r0, r) >= CW_MAX || Math.max(c1, ec) - Math.min(c0, c) >= CW_MAX) return 0;
+        if (at(-1) || at(w.length)) return 0;
+        let hits = 0;
+        for (let i = 0; i < w.length; i++) {
+          const g = at(i);
+          if (g) { if (g.ch !== w[i] || g[down ? 'd' : 'a']) return 0; hits++; }
+          else { // 옆에 다른 낱말이 붙으면 안 됨
+            const y = down ? r + i : r, z = down ? c : c + i;
+            if (grid.has(down ? y + ',' + (z - 1) : (y - 1) + ',' + z) || grid.has(down ? y + ',' + (z + 1) : (y + 1) + ',' + z)) return 0;
+          }
+        }
+        return hits;
+      };
+      const order = shuffle(cands.slice());
+      put(order.shift(), 0, 0, Math.random() < 0.5);
+      for (let round = 0; round < 2; round++) for (let j = 0; j < order.length && placed.length < CW_WORDS; j++) {
+        const x = order[j], spots = [];
+        grid.forEach((g, k) => {
+          const [r, c] = k.split(',').map(Number);
+          for (let i = 0; i < x.w.length; i++) if (x.w[i] === g.ch) [true, false].forEach(down => {
+            const h = fits(x.w, down ? r - i : r, down ? c : c - i, down);
+            if (h) spots.push({ r: down ? r - i : r, c: down ? c : c - i, down, h: h + Math.random() });
+          });
+        });
+        if (!spots.length) continue;
+        const p = spots.reduce((a, b) => b.h > a.h ? b : a);
+        put(x, p.r, p.c, p.down); order.splice(j--, 1);
+      }
+      const score = placed.length * 1000 - (r1 - r0 + 1) * (c1 - c0 + 1);
+      if (!best || score > best.score) best = { score, placed, r0, c0, R: r1 - r0 + 1, C: c1 - c0 + 1 };
+    }
+    return best;
+  }
+  function newCross(s) {
+    let d = drawWords(s, 'cross', 14), b = d.list.length > 1 ? buildCross(d.list) : null;
+    if (!d.wrap && b.placed.length < 3) { // 남은 새 단어끼리 안 엮이면 나왔던 단어도 섞음
+      const all = drawWords({ cards: s.cards }, 'cross', 60).list, ids = new Set(d.list.map(x => x.id));
+      d = { list: d.list.concat(shuffle(all.filter(x => !ids.has(x.id) && !d.list.some(y => y.w === x.w || norm(y.def) === norm(x.def)))).slice(0, 14)), wrap: true };
+      b = buildCross(d.list);
+    }
+    if (!b || b.placed.length < 2) { game.none = true; return; }
+    const cells = [], at = new Map(), words = b.placed.map(p => Object.assign(p.x, { r: p.r - b.r0, c: p.c - b.c0, down: p.down, cells: [] }))
+      .sort((x, y) => x.r - y.r || x.c - y.c || x.down - y.down);
+    let num = 0;
+    words.forEach((w, wi) => {
+      for (let i = 0; i < w.w.length; i++) {
+        const r = w.down ? w.r + i : w.r, c = w.down ? w.c : w.c + i, k = r + ',' + c;
+        if (!at.has(k)) { at.set(k, cells.length); cells.push({ r, c, ch: w.w[i], val: '', bad: false, num: 0 }); }
+        const n = at.get(k);
+        cells[n][w.down ? 'd' : 'a'] = wi; w.cells.push(n);
+      }
+      const first = cells[w.cells[0]];
+      w.num = first.num = first.num || ++num;
+    });
+    Object.assign(game, { wrap: d.wrap, words, cells, R: b.R, C: b.C, word: 0, cell: words[0].cells[0], given: 0, end: 0 });
+  }
+  const cwLock = n => { const c = game.cells[n]; return (c.a != null && game.words[c.a].done) || (c.d != null && game.words[c.d].done); };
+  function viewCross() {
+    const label = w => `${w.num} ${w.down ? T('세로', 'Down') : T('가로', 'Across')}`;
+    // 화면낭독기와 키보드 순서를 위해 위에서 아래, 왼쪽에서 오른쪽으로
+    const order = game.cells.map((_, i) => i).sort((x, y) => game.cells[x].r - game.cells[y].r || game.cells[x].c - game.cells[y].c);
+    const grid = order.map(n => {
+      const c = game.cells[n];
+      return `<span class="cwcell" style="grid-area:${c.r + 1}/${c.c + 1}">${c.num ? `<small>${c.num}</small>` : ''}<input type="text" data-cw="${n}" lang="es" value="${c.val}" inputmode="text" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" aria-label="${[c.a, c.d].filter(x => x != null).map(x => label(game.words[x])).join(', ')}"></span>`;
+    }).join('');
+    const list = down => game.words.map((w, i) => w.down !== down ? '' : `<li><button type="button" data-act="cwclue" data-i="${i}"><b>${w.num}</b> <span>${esc(w.def)} <span class="muted">(${w.lens})</span><span class="cwans" lang="es"></span></span></button></li>`).join('');
+    const ok = game.words.length - game.given;
+    return `${game.end ? `<div class="fb ${game.given ? 'almost' : 'right'}"><h3>${T('다 풀었어요!', 'Solved!')}</h3><p>${T(`${game.words.length}개 중 ${ok}개를 스스로 풀었어요.`, `You got ${ok} of ${game.words.length} words on your own.`)}</p></div>`
+      : `<p class="hint">${T('뜻을 보고 스페인어를 쓰세요. 악센트와 관사(el, la, un, una)는 안 써도 되고, ñ는 n으로 써도 돼요.', 'Read the meaning and type the Spanish. Skip accents and articles (el, la, un, una). You can type n for ñ.')}</p>
+      <p class="cwnow" id="cwNow" aria-live="polite"></p>`}
+      <div class="cwgrid" style="grid-template-columns:repeat(${game.C},minmax(0,1fr));max-width:${game.C * 42}px">${grid}</div>
+      ${game.end ? '' : `<div class="row cwtools"><button type="button" data-act="cwcheck">${T('틀린 글자 보기', 'Check letters')}</button><button type="button" data-act="cwshow">${T('이 단어 보여 주기', 'Show this word')}</button></div>`}
+      <div class="cwclues"><div><h3>${T('가로', 'Across')}</h3><ul>${list(false)}</ul></div><div><h3>${T('세로', 'Down')}</h3><ul>${list(true)}</ul></div></div>`;
+  }
+  // 글자를 쓸 때마다 화면을 새로 그리면 휴대폰 키보드가 닫혀서, 모양만 바꿈
+  function cwPaint() {
+    if (tab !== 'game' || !game || game.mode !== 'cross' || game.none) return;
+    const w = game.words[game.word];
+    document.querySelectorAll('[data-cw]').forEach(el => {
+      const n = +el.dataset.cw, c = game.cells[n], lock = cwLock(n);
+      if (el.value !== c.val) el.value = c.val;
+      el.readOnly = lock || !!game.end;
+      el.className = (lock ? 'ok ' : c.bad ? 'bad ' : '') + (!game.end && w.cells.includes(n) ? 'word ' : '') + (!game.end && n === game.cell ? 'cur' : '');
+    });
+    document.querySelectorAll('[data-act="cwclue"]').forEach(b => {
+      const x = game.words[+b.dataset.i];
+      b.classList.toggle('done', x.done);
+      b.setAttribute('aria-current', String(!game.end && +b.dataset.i === game.word));
+      b.querySelector('.cwans').textContent = x.done ? x.show : '';
+    });
+    const now = $('#cwNow');
+    if (now) now.textContent = `${w.num} ${w.down ? T('세로', 'Down') : T('가로', 'Across')}: ${w.def} (${w.lens})`;
+  }
+  function cwGo(n) { // 칸으로 이동
+    game.cell = n;
+    const el = document.querySelector(`[data-cw="${n}"]`);
+    if (el && document.activeElement !== el) el.focus({ preventScroll: false });
+    cwPaint();
+  }
+  function cwWord(i) { // 단어로 이동: 첫 빈칸, 없으면 첫 칸
+    game.word = i;
+    const w = game.words[i], open = w.cells.filter(n => !cwLock(n));
+    cwGo(open.find(n => !game.cells[n].val) ?? open[0] ?? w.cells[0]);
+  }
+  function cwSolved() { // 다 맞은 단어를 잠금. 새로 맞은 단어가 있으면 true
+    let hit = false;
+    game.words.forEach(w => {
+      if (w.done || !w.cells.every(n => game.cells[n].val === game.cells[n].ch)) return;
+      w.done = hit = true;
+    });
+    if (game.words.every(w => w.done)) { game.end = Date.now(); render(); window.scrollTo(0, 0); }
+    return hit;
+  }
+  function cwNextWord() {
+    const n = game.words.length;
+    for (let i = 1; i <= n; i++) { const j = (game.word + i) % n; if (!game.words[j].done) return cwWord(j); }
+  }
+  function cwInput(el, data) {
+    if (!game || game.mode !== 'cross' || game.end) return;
+    const n = +el.dataset.cw, c = game.cells[n];
+    if (!el.value) { c.val = ''; c.bad = false; return cwPaint(); }
+    let ch = gridKey((data || el.value).slice(-1));
+    if (cwLock(n) || !/^[A-ZÑ]$/.test(ch)) { el.value = c.val; return; }
+    if (ch === 'N' && c.ch === 'Ñ') ch = 'Ñ';
+    c.val = ch; c.bad = false; el.value = ch;
+    gameUseAll();
+    const hit = cwSolved();
+    if (game.end) return;
+    if (hit && game.words[game.word].done) return cwNextWord();
+    const cells = game.words[game.word].cells;
+    const next = cells.slice(cells.indexOf(n) + 1).find(k => !cwLock(k));
+    cwGo(next == null ? n : next);
+  }
+  function cwKey(e) {
+    const n = +e.target.dataset.cw, c = game.cells[n], w = game.words[game.word];
+    const step = { ArrowLeft: [0, -1], ArrowRight: [0, 1], ArrowUp: [-1, 0], ArrowDown: [1, 0] }[e.key];
+    if (step) {
+      e.preventDefault();
+      // 그 방향으로 가장 가까운 칸
+      const go = game.cells.map((x, i) => ({ i, d: (x.r - c.r) * step[0] + (x.c - c.c) * step[1], side: step[0] ? x.c - c.c : x.r - c.r })).filter(x => x.d > 0 && !x.side).sort((a, b) => a.d - b.d)[0];
+      if (go) { const t = game.cells[go.i], k = step[0] ? t.d : t.a; if (k != null) game.word = k; cwGo(go.i); }
+    } else if (e.key === 'Backspace' && (!c.val || cwLock(n))) {
+      e.preventDefault();
+      const prev = w.cells.slice(0, Math.max(0, w.cells.indexOf(n))).reverse().find(k => !cwLock(k));
+      if (prev != null) { game.cells[prev].val = ''; game.cells[prev].bad = false; cwGo(prev); }
+    } else if (e.key === ' ') { e.preventDefault(); cwTurn(n); }
+    else if (e.key === 'Enter') { e.preventDefault(); if (!game.end) cwNextWord(); }
+  }
+  function cwTurn(n) { // 가로 ↔ 세로
+    const c = game.cells[n];
+    if (c.a != null && c.d != null) game.word = game.word === c.a ? c.d : c.a;
+    cwPaint();
+  }
+  function cwFocus(n) {
+    if (!game || game.mode !== 'cross' || game.end) return;
+    const c = game.cells[n];
+    game.cell = n;
+    if (c.a !== game.word && c.d !== game.word) game.word = c.a != null && !(game.words[c.a].done && c.d != null) ? c.a : c.d;
+    cwPaint();
+  }
+  function cwCheck() {
+    let bad = 0;
+    game.cells.forEach(c => { c.bad = !!c.val && c.val !== c.ch; if (c.bad) bad++; });
+    cwPaint();
+    toast(bad ? T(`틀린 글자 ${bad}개`, `${bad} wrong letter${bad === 1 ? '' : 's'}`) : game.cells.some(c => c.val) ? T('지금까지 다 맞아요', 'All good so far') : T('먼저 글자를 써 보세요', 'Type some letters first'));
+  }
+  function cwShow() {
+    const w = game.words[game.word];
+    if (w.done) return cwNextWord();
+    game.given++;
+    w.cells.forEach(n => { game.cells[n].val = game.cells[n].ch; game.cells[n].bad = false; });
+    gameUseAll(); cwSolved();
+    if (!game.end) cwNextWord();
+  }
+
+  /* ---------- 낱말 찾기 ---------- */
+  function newSearch(s) {
+    const d = drawWords(s, 'search', 8);
+    if (d.list.length < 2) { game.none = true; return; }
+    const N = Math.min(12, Math.max(10, ...d.list.map(x => x.w.length)));
+    let best = null;
+    for (let t = 0; t < 30 && (!best || best.words.length < d.list.length); t++) {
+      const cells = Array(N * N).fill(''), words = [];
+      d.list.slice().sort((a, b) => b.w.length - a.w.length).forEach(x => {
+        for (let k = 0; k < 300; k++) {
+          const [dr, dc] = [[0, 1], [1, 0], [1, 1], [-1, 1]][Math.floor(Math.random() * 4)], len = x.w.length - 1;
+          const r = Math.floor(Math.random() * N), c = Math.floor(Math.random() * N);
+          if (r + dr * len < 0 || r + dr * len >= N || c + dc * len >= N) continue;
+          const at = Array.from(x.w, (_, i) => (r + dr * i) * N + c + dc * i);
+          if (at.some((n, i) => cells[n] && cells[n] !== x.w[i]) || at.every(n => cells[n])) continue;
+          at.forEach((n, i) => { cells[n] = x.w[i]; });
+          words.push(Object.assign({}, x, { cells: at }));
+          return;
+        }
+      });
+      if (!best || words.length > best.words.length) best = { cells, words };
+    }
+    const fill = 'AAAAEEEEOOOIIUSSNNRRLLDDTTCCMMPPBGVHFJQZ';
+    Object.assign(game, { wrap: d.wrap, N, words: shuffle(best.words), cells: best.cells.map(ch => ch || fill[Math.floor(Math.random() * fill.length)]), from: null, line: [], tip: null, peek: false, end: 0 });
+  }
+  function viewSearch() {
+    const left = game.words.filter(w => !w.done).length;
+    return `${game.end ? `<div class="fb right"><h3>${T('다 찾았어요!', 'You found them all!')}</h3></div>`
+      : `<p class="hint">${T('뜻에 맞는 스페인어를 찾아 끌거나, 첫 글자와 끝 글자를 누르세요. 가로, 세로, 대각선으로 숨어 있고 악센트는 없어요.', 'Find the Spanish for each meaning. Drag across it, or tap its first and last letters. Words go across, down and diagonally, with no accents.')}</p>
+      <div class="toolbar"><span class="count" aria-live="polite">${T(`남은 단어 ${left}개`, `${left} left`)}</span><span class="row"><button type="button" data-act="wshint">${T('힌트', 'Hint')}</button><button type="button" data-act="wspeek" aria-pressed="${game.peek}">${T('스페인어 보기', 'Show Spanish')}</button></span></div>`}
+      <div class="wsbox"><div class="wsgrid" style="grid-template-columns:repeat(${game.N},minmax(0,1fr))">${game.cells.map((ch, n) => `<button type="button" data-ws="${n}" tabindex="${n === (game.focus || 0) ? 0 : -1}" aria-label="${ch}, ${T(`${Math.floor(n / game.N) + 1}행 ${n % game.N + 1}열`, `row ${Math.floor(n / game.N) + 1} column ${n % game.N + 1}`)}">${ch}</button>`).join('')}</div>
+      <ul class="wslist">${game.words.map(w => `<li class="${w.done ? 'done' : ''}">${esc(w.def)} ${w.done || game.peek ? `<b lang="es">${esc(w.show)}</b>` : `<span class="muted">(${w.lens})</span>`}</li>`).join('')}</ul></div>`;
+  }
+  function wsPaint() {
+    if (tab !== 'game' || !game || game.mode !== 'search' || game.none) return;
+    const found = new Set(game.words.filter(w => w.done).flatMap(w => w.cells)), line = new Set(game.line);
+    document.querySelectorAll('[data-ws]').forEach(b => {
+      const n = +b.dataset.ws;
+      b.className = line.has(n) || n === game.from ? 'on' : found.has(n) ? 'ok' : n === game.tip ? 'tip' : '';
+    });
+  }
+  function wsLine(a, b) { // 두 칸을 잇는 곧은 줄. 곧지 않으면 null
+    const N = game.N, r = Math.floor(b / N) - Math.floor(a / N), c = b % N - a % N, len = Math.max(Math.abs(r), Math.abs(c));
+    if (r && c && Math.abs(r) !== Math.abs(c)) return null;
+    return Array.from({ length: len + 1 }, (_, i) => a + (Math.sign(r) * N + Math.sign(c)) * i);
+  }
+  function wsTry(line) {
+    const t = line.map(n => game.cells[n]).join(''), back = Array.from(t).reverse().join('');
+    const w = game.words.find(x => !x.done && (x.w === t || x.w === back));
+    if (!w) return false;
+    w.done = true; w.cells = line; game.from = null; game.line = []; game.tip = null;
+    gameUseAll();
+    if (game.words.every(x => x.done)) game.end = Date.now();
+    render();
+    if (game.end) window.scrollTo(0, 0);
+    return true;
+  }
+  function wsTap(n) {
+    if (game.end) return;
+    const line = game.from != null && game.from !== n && wsLine(game.from, n);
+    if (line && wsTry(line)) return;
+    game.from = game.from === n ? null : n; // 틀리면 방금 누른 칸이 새 시작
+    game.line = [];
+    wsPaint();
+  }
+  function wsHint() {
+    const w = shuffle(game.words.filter(x => !x.done))[0];
+    if (!w) return;
+    gameUseAll();
+    game.tip = w.cells[0]; wsPaint();
+    toast(T(`'${w.def}'의 첫 글자를 표시했어요`, `Marked the first letter of "${w.def}"`));
+  }
+  let wsDrag = null; // 끄는 중: 시작 칸
+  const wsAt = e => { const el = document.elementFromPoint(e.clientX, e.clientY), b = el && el.closest('[data-ws]'); return b ? +b.dataset.ws : null; };
+  main.addEventListener('pointerdown', e => {
+    const b = e.target.closest('[data-ws]');
+    if (b && game && !game.end && e.button === 0) wsDrag = +b.dataset.ws;
+    const cw = e.target.closest('[data-cw]');
+    if (cw && cw === document.activeElement && game && !game.end) cwTurn(+cw.dataset.cw); // 같은 칸을 다시 누르면 방향 바꾸기
+  });
+  document.addEventListener('pointermove', e => {
+    if (wsDrag == null || !game || game.mode !== 'search') return;
+    const n = wsAt(e), line = n != null && n !== wsDrag && wsLine(wsDrag, n);
+    if (line) { game.from = null; game.line = line; wsPaint(); }
+    else if (n === wsDrag && game.line.length) { game.line = []; wsPaint(); }
+  });
+  document.addEventListener('pointerup', e => {
+    const a = wsDrag; wsDrag = null;
+    if (a == null || !game || game.mode !== 'search' || game.none) return;
+    const n = wsAt(e), line = game.line;
+    game.line = [];
+    if (n === a) return wsTap(a);
+    if (!line.length || !wsTry(line)) wsPaint();
+  });
+  document.addEventListener('pointercancel', () => { if (wsDrag != null) { wsDrag = null; if (game && game.line) { game.line = []; wsPaint(); } } });
+  function wsKey(e) {
+    const n = +e.target.dataset.ws, N = game.N;
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault(); game.focus = n; wsTap(n);
+    } else {
+      const to = { ArrowLeft: n % N ? n - 1 : n, ArrowRight: n % N < N - 1 ? n + 1 : n, ArrowUp: n - N, ArrowDown: n + N }[e.key];
+      if (to == null) return;
+      e.preventDefault();
+      if (to < 0 || to >= N * N) return;
+      game.focus = to; e.target.tabIndex = -1;
+      const b = document.querySelector(`[data-ws="${to}"]`); b.tabIndex = 0;
+      return b.focus();
+    }
+    const b = document.querySelector(`[data-ws="${n}"]`); if (b) b.focus({ preventScroll: true });
+  }
+
+  /* ---------- 짝 맞추기 ---------- */
   function gameSettle() { // 틀린 두 장을 되돌림
     clearTimeout(game.wait); game.wait = null; game.sel = [];
   }
@@ -795,6 +1198,7 @@
     const x = game.tiles[i];
     if (!x || game.done.has(x.id) || game.sel.includes(i)) return render();
     if (!game.start) {
+      gameUseAll();
       game.start = Date.now();
       clearInterval(gameClock);
       gameClock = setInterval(() => {
@@ -814,7 +1218,7 @@
           clearInterval(gameClock);
           const score = game.mode === 'hidden' ? game.tries : gameSec();
           s.best = s.best || {};
-          game.record = s.best[game.mode] == null || score < s.best[game.mode];
+          game.record = game.full && (s.best[game.mode] == null || score < s.best[game.mode]);
           if (game.record) { s.best[game.mode] = score; save(); }
         }
       } else wrong = true;
@@ -1021,9 +1425,37 @@
 
   const mixProgress = id => { const n = mixPool(id).length, done = n - mixLeft(id).length; return T(`${n}문제 중 ${done}개 맞힘`, `${done} of ${n} done`); };
 
+  function finName() { // [한국어, 영어]
+    const part = finParts().find(p => p.id === fin.id), mix = MIX[fin.id];
+    return part ? [].concat(part.name, part.name).slice(0, 2) : mix ? ['전체 복습 · ' + mix[0], 'Whole review · ' + mix[1]] : fin.id === 'verbs' ? ['동사 변화', 'Verb forms'] : ['모의고사', 'Practice final'];
+  }
+  const finAsk = it => it.en ? ['스페인어로 쓰세요', 'Write it in Spanish'] : it.o ? ['알맞은 답을 고르세요', 'Choose the answer'] : fin.id === 'verbs' ? finData().verbAsk || ['현재형을 쓰세요', 'Write the present tense'] : ['빈칸에 들어갈 말을 쓰세요', 'Type what goes in the blank'];
+  // 결과를 PDF로 저장: 점수, 모든 문제, 내 답, 정답, 설명. PDF 글꼴에 한글이 없어서 항상 영어로 만듦
+  function finPdf() {
+    if (!fin || fin.n < fin.items.length) return;
+    const grey = [0.4, 0.4, 0.43], green = [0.08, 0.45, 0.22], amber = [0.6, 0.38, 0], red = [0.72, 0.13, 0.16];
+    const total = fin.items.length, score = finScore(), d = new Date(), two = n => String(n).padStart(2, '0');
+    const date = `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`;
+    const title = `Spanish ${fin.c} Q2 Final · ${finName()[1]}${fin.retry ? ' (missed only)' : ''}`;
+    const missed = fin.log.map((x, i) => x.r === 'right' ? 0 : i + 1).filter(Boolean);
+    const blocks = [[{ t: title, size: 18, bold: true },
+      { t: `Score: ${score} / ${total} (${Math.round(score / total * 100)}%)`, size: 13, bold: true, gap: 6 },
+      { t: date, color: grey, gap: 2 },
+      { t: missed.length ? 'Look at these again: ' + missed.join(', ') : 'Everything correct!', gap: 2 }]];
+    fin.log.forEach((x, i) => {
+      const it = x.it, why = it.why && it.why[1];
+      const [word, color] = { right: ['Correct', green], almost: [x.why === 'article' ? 'Almost, check the article' : 'Almost, check the accents', amber], wrong: ['Wrong', red] }[x.r];
+      blocks.push([{ t: `${i + 1}. ${it.p}`, bold: true, size: 12, gap: 14 }, { t: finAsk(it)[1], size: 9, color: grey, indent: 18 }]
+        .concat((it.o || []).map((o, k) => ({ t: 'abcdefgh'[k] + ') ' + o, indent: 18 })),
+          { t: `Your answer: ${x.input || '(blank)'} - ${word}`, color, indent: 18, gap: 2 },
+          x.r === 'right' ? [] : { t: 'Answer: ' + it.show, bold: true, indent: 18 },
+          why ? { t: why, size: 10, color: grey, indent: 18 } : []));
+    });
+    saveFile(makePdf(title, blocks), `Spanish-${fin.c}-Final-${finName()[1].replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '')}${fin.retry ? '-missed' : ''}-${date}.pdf`);
+  }
+
   function viewFinalRun(head) {
-    const part = finParts().find(p => p.id === fin.id);
-    const mix = MIX[fin.id], name = part ? L(part.name) : mix ? T('전체 복습', 'Whole review') + ' · ' + L(mix) : fin.id === 'verbs' ? T('동사 변화', 'Verb forms') : T('모의고사', 'Practice final');
+    const mix = MIX[fin.id], name = L(finName());
     const back = `<button type="button" data-act="finback">${T('나가기', 'Exit')}</button>`;
     const total = fin.items.length;
     if (fin.n >= total) {
@@ -1033,11 +1465,12 @@
         ${finWhy(x) || x.it.why ? `<p class="hint">${esc(finWhy(x) || L(x.it.why))}</p>` : ''}</li>`).join('');
       return `<section class="panel">${head}
         <div class="fb ${pct >= 80 ? 'right' : 'almost'}"><h3>${esc(name)}: ${pct}%</h3><p>${finScore()} / ${total}${fin.log.some(x => x.r === 'almost') ? ' · ' + T('악센트나 관사만 틀리면 반 점', 'half a point if only the accent or article is off') : ''}</p>${mix ? `<p>${mixProgress(fin.id)}</p>` : ''}</div>
+        <div class="row" style="margin-top:12px"><button type="button" data-act="finpdf">${T('결과 PDF 다운로드 (영어)', 'Download results PDF')}</button></div>
         ${missed.length ? `<h3 style="margin-top:18px">${T('다시 볼 문제', 'Look at these again')}</h3><ul class="finmiss">${rows}</ul>` : ''}
         <div class="row between" style="margin-top:12px">${back}<span class="row">${missed.length ? `<button type="button" data-act="finretry">${T('틀린 것만 다시', 'Retry missed')}</button>` : ''}<button type="button" class="primary" data-act="finstart" data-k="${fin.id}">${!mix ? T('다시 풀기', 'Try again') : mixLeft(fin.id).length ? T('이어서 풀기', 'Keep going') : T('처음부터 다시', 'Start over')}</button></span></div></section>`;
     }
     const it = fin.items[fin.n], last = fin.answered ? fin.log[fin.log.length - 1] : null;
-    const label = it.en ? T('스페인어로 쓰세요', 'Write it in Spanish') : it.o ? T('알맞은 답을 고르세요', 'Choose the answer') : fin.id === 'verbs' ? L(finData().verbAsk || ['현재형을 쓰세요', 'Write the present tense']) : T('빈칸에 들어갈 말을 쓰세요', 'Type what goes in the blank');
+    const label = L(finAsk(it));
     const body = it.o
       ? `<div class="gopts">${it.o.map((o, i) => `<button type="button" lang="es" data-act="finpick" data-i="${i}" class="${last && i === it.i ? 'ok' : last && i === last.choice ? 'no' : ''}"${last ? ' disabled' : ''}>${esc(o)}</button>`).join('')}</div>`
       : `<form id="finForm" autocomplete="off"><input type="text" id="finIn" class="finin" lang="es" autocapitalize="off" autocorrect="off" spellcheck="false" aria-label="${T('답', 'Answer')}" value="${last ? esc(last.input) : ''}"${last ? ' disabled' : ''}>
@@ -1112,6 +1545,7 @@
     else html = viewType(s, tab);
     main.innerHTML = (QUIZ.includes(tab) ? quizNav() : '') + html;
     if (tab === 'import') { updatePreview(); }
+    if (tab === 'game') { cwPaint(); wsPaint(); }
     if ((tab === 'type' || tab === 'review') && s && s.cards.length) bindType(s, tab);
   }
 
@@ -1330,15 +1764,15 @@
       navigator.clipboard.writeText(text).then(() => toast(T('복사했어요', 'Copied')), fallback);
     } else fallback();
   }
-  function download(s) {
-    const blob = new Blob([exportText(s)], { type: 'text/plain;charset=utf-8' });
+  const download = s => saveFile(new Blob([exportText(s)], { type: 'text/plain;charset=utf-8' }), (s.name.replace(/[\\/:*?"<>|]/g, '_').trim() || 'vocab') + '.txt');
+  function saveFile(blob, name) {
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
-    a.download = (s.name.replace(/[\\/:*?"<>|]/g, '_').trim() || 'vocab') + '.txt';
+    a.download = name;
     document.body.appendChild(a);
     a.click();
     a.remove();
-    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+    setTimeout(() => URL.revokeObjectURL(a.href), 60000); // 아이폰은 저장할지 먼저 물어봐서 넉넉히 둠
   }
 
   /* ---------- 플래시카드 ---------- */
@@ -1937,7 +2371,14 @@
       case 'menu': if ($('#menu').showModal) $('#menu').showModal(); else $('#menu').setAttribute('open', ''); break;
       case 'menuclose': $('#menu').close(); break;
       case 'gtile': gameTap(+b.dataset.i); break;
-      case 'gnew': game = null; render(); break;
+      case 'gnew': gameUseAll(); game = null; render(); break;
+      case 'ynpick': ynPick(b.dataset.v === '1'); break;
+      case 'ynnext': if (game && game.mode === 'yn') { game.n++; game.picked = null; render(); } break;
+      case 'cwclue': if (game && game.mode === 'cross' && !game.end) cwWord(+b.dataset.i); break;
+      case 'cwcheck': cwCheck(); break;
+      case 'cwshow': cwShow(); break;
+      case 'wshint': wsHint(); break;
+      case 'wspeek': game.peek = !game.peek; render(); break;
       case 'gmode': db.settings.gameMode = b.dataset.v; save(); game = null; render(); break;
       case 'finmode': finMode = b.dataset.v; render(); break;
       case 'fincourse': {
@@ -2094,6 +2535,7 @@
       case 'import': doImport(); break;
       case 'copy': if (s) copyText(exportText(s)); break;
       case 'download': if (s) download(s); break;
+      case 'finpdf': finPdf(); break;
       case 'flip': flip(); break;
       case 'rvstart': rs = { id: null, turn: 0, wait: {}, tally: [0, 0, 0, 0] }; revNext(); render(); window.scrollTo(0, 0); revFocus(); break;
       case 'rvexit': rs = null; render(); break;
@@ -2162,6 +2604,7 @@
   // 가져오기 입력값
   main.addEventListener('input', e => {
     const el = e.target;
+    if (el.dataset.cw) return cwInput(el, e.data);
     if (el.id === 'rvIn') { if (rs) rs.input = el.value; return; }
     if (el.id === 'impText') impDraft.text = el.value;
     else if (el.id === 'impName') { impDraft.name = el.value; return; }
@@ -2203,8 +2646,11 @@
   });
   main.addEventListener('focusin', e => {
     if (e.target.classList && e.target.classList.contains('es-in')) lastEs = e.target;
+    if (e.target.dataset.cw) cwFocus(+e.target.dataset.cw);
   });
   main.addEventListener('keydown', e => {
+    if (e.target.dataset.cw && !e.ctrlKey && !e.metaKey && !e.altKey) return cwKey(e);
+    if (e.target.dataset.ws && !e.ctrlKey && !e.metaKey && !e.altKey) return wsKey(e);
     // 단어 추가: 단어 칸에서 Enter → 뜻 칸으로
     if (e.target.id === 'awTerm' && e.key === 'Enter') { e.preventDefault(); $('#awDef').focus(); return; }
     // 단어 고치기: Enter 저장, Esc 취소
@@ -2243,7 +2689,7 @@
       else if (e.key === 'ArrowRight') { e.preventDefault(); fcMark('right'); }
     } else if (tab === 'choice' && /^[1-4]$/.test(e.key)) {
       choosePick(+e.key - 1);
-    }
+    } else if (tab === 'game' && (e.code === 'KeyY' || e.code === 'KeyN')) ynPick(e.code === 'KeyY'); // 한글 자판에서도 되게 글자 대신 자리로 확인
   });
 
   // 다른 탭에서 바뀐 내용 반영

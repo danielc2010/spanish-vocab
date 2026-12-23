@@ -417,6 +417,49 @@ dialog p:empty { display: none; }
 .course-hide button { flex: 1; padding: 0 6px; font-size: 13px; color: var(--mute); }
 .gloss { display: flex; flex-wrap: wrap; justify-content: center; gap: 2px 12px; margin: 0 0 14px; font-size: 13px; color: var(--mute); }
 .gloss b { color: var(--ink); }
+.gmodes { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
+.gmodes button { min-height: 40px; padding: 4px 14px; }
+.gmodes button[aria-pressed="true"], [data-act="wspeek"][aria-pressed="true"] { background: var(--red); border-color: var(--red); color: #fff; }
+.gfoot { margin-top: 18px; }
+.gfoot .hint { flex: 1 1 200px; margin: 0; }
+/* 예 / 아니요 */
+.prompt.ynterm { margin-bottom: 4px; }
+.yndef { font-size: 22px; font-weight: 700; margin: 0 0 18px; overflow-wrap: anywhere; }
+.ynbtns { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 12px; }
+.ynbtns button { min-height: 60px; font-size: 20px; }
+.ynbtns button.ok { background: var(--good-bg); border-color: var(--good); color: var(--good); opacity: 1; }
+.ynbtns button.no { background: var(--bad-bg); border-color: var(--bad); color: var(--bad); opacity: 1; }
+/* 가로세로 낱말 */
+.cwnow { margin: 0 0 10px; padding: 10px 14px; border-radius: 10px; background: var(--soft); font-weight: 700; }
+.cwgrid { display: grid; gap: 2px; }
+.cwcell { position: relative; aspect-ratio: 1; }
+.cwcell small { position: absolute; top: 1px; left: 3px; font-size: 9px; line-height: 1; color: var(--mute); pointer-events: none; z-index: 1; }
+.cwcell input[type=text] { display: block; width: 100%; height: 100%; min-height: 0; padding: 5px 0 0; border: 1px solid var(--mute); border-radius: 3px; background: var(--bg); text-align: center; font-size: 16px; font-weight: 700; line-height: 1; text-transform: uppercase; }
+.cwcell input[type=text].word { background: var(--warn-bg); }
+.cwcell input[type=text].cur { outline: 3px solid var(--gold); outline-offset: -2px; }
+.cwcell input[type=text].ok { background: var(--good-bg); color: var(--good); }
+.cwcell input[type=text].bad { background: var(--bad-bg); color: var(--bad); border-color: var(--bad); }
+.cwtools { margin-top: 12px; }
+.cwclues { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 20px; margin-top: 14px; }
+.cwclues h3 { margin: 6px 0; }
+.cwclues ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.cwclues button { display: flex; gap: 8px; width: 100%; padding: 8px 10px; text-align: left; font-weight: 500; }
+.cwclues button[aria-current="true"] { border-color: var(--gold); background: var(--warn-bg); }
+.cwclues button.done { color: var(--good); }
+.cwans { display: block; font-weight: 700; }
+@media (max-width: 600px) { .cwclues { grid-template-columns: 1fr; } }
+/* 낱말 찾기 */
+.wsbox { display: grid; grid-template-columns: minmax(0, 460px) minmax(0, 1fr); gap: 18px; align-items: start; }
+.wsgrid { display: grid; gap: 2px; touch-action: none; user-select: none; -webkit-user-select: none; }
+.wsgrid button { min-height: 0; aspect-ratio: 1; padding: 0; border-width: 1px; border-radius: 6px; font-size: 17px; font-weight: 700; touch-action: none; }
+.wsgrid button.on { background: var(--red); border-color: var(--red); color: #fff; }
+.wsgrid button.ok { background: var(--good-bg); border-color: var(--good); color: var(--good); }
+.wsgrid button.tip { background: var(--warn-bg); border-color: var(--gold); color: var(--warn); }
+.wslist { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.wslist li { padding: 8px 12px; border: 1px solid var(--line); border-radius: 10px; }
+.wslist li.done { color: var(--good); border-color: var(--good); }
+.wslist b { display: block; }
+@media (max-width: 760px) { .wsbox { grid-template-columns: 1fr; } }
 .gopts { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .gopts button { min-height: 56px; font-size: 20px; }
 .gopts button.ok { background: var(--good-bg); border-color: var(--good); color: var(--good); opacity: 1; }
@@ -458,7 +501,7 @@ dialog p:empty { display: none; }
 .finin { width: 100%; font-size: 20px; }
 .finmiss { list-style: none; margin: 0; padding: 0; }
 .finmiss li { padding: 10px 0; border-bottom: 1px solid var(--line); }
-.finmiss p { margin: 0 0 4px; }
+.finmiss p { margin: 0 0 4px; overflow-wrap: anywhere; }
 .finok { color: var(--good); }
 
 /* ===== 상단 바 · 옆 메뉴 ===== */
