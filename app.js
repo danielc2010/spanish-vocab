@@ -257,7 +257,7 @@
     return null;
   }
   function fixUp(d) {
-    d.settings = Object.assign({ flashFront: 'term', autoFix: false, spellCheck: true, tab: 'sets', lang: 'ko', typeDir: 'es' }, d.settings);
+    d.settings = Object.assign({ flashFront: 'term', autoFix: false, spellCheck: true, tab: 'sets', lang: 'en', typeDir: 'es' }, d.settings);
     // 시험 방식 맞춤법 검사로 바꾸면서, 예전에 켜져 있던 자동 고침은 한 번만 끔
     if (!d.settings.examSpell) { d.settings.autoFix = false; d.settings.examSpell = true; }
     d.daily = d.daily || {};

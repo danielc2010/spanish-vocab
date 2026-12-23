@@ -1,9 +1,9 @@
 <!DOCTYPE html>
-<html lang="ko">
+<html lang="en">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>스페인어 단어장</title>
+  <title>Spanish Vocab</title>
   <!-- 고른 화면 색을 그리기 전에 적용해서 깜빡이지 않게 함 -->
   <script>try { var th = ((JSON.parse(localStorage.getItem('vocab-es-v1')) || {}).settings || {}).theme || 'auto'; document.documentElement.dataset.theme = th === 'auto' ? (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : th; } catch (e) {}</script>
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
@@ -12,47 +12,47 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;900&display=swap" rel="stylesheet">
   <!-- ?v= : 브라우저에 남은 옛 파일이 새 화면과 섞이지 않게 함. js나 css를 고쳐서 올릴 때는 숫자를 모두 올리기 -->
-  <link rel="stylesheet" href="style.css?v=14">
+  <link rel="stylesheet" href="style.css?v=15">
 </head>
 <body>
   <!-- data-ko / data-en: 화면 언어에 따라 app.js가 글자를 바꿉니다 -->
   <header class="top">
     <div class="top-in">
-      <button type="button" class="burger" data-act="menu" aria-haspopup="dialog" aria-label="메뉴 열기" data-ko-label="메뉴 열기" data-en-label="Open menu">☰</button>
+      <button type="button" class="burger" data-act="menu" aria-haspopup="dialog" aria-label="Open menu" data-ko-label="메뉴 열기" data-en-label="Open menu">☰</button>
       <div class="brand">
         <span class="logo" aria-hidden="true">ñ</span>
-        <span class="brand-name" data-ko="스페인어 단어장" data-en="Spanish Vocab">스페인어 단어장</span>
+        <span class="brand-name" data-ko="스페인어 단어장" data-en="Spanish Vocab">Spanish Vocab</span>
       </div>
       <button type="button" class="setchip" data-act="menu" id="setChip" aria-haspopup="dialog"></button>
     </div>
   </header>
 
-  <dialog id="menu" aria-label="메뉴">
+  <dialog id="menu" aria-label="Menu">
     <div class="menu-in">
       <div class="menu-head">
-        <h3 data-ko="메뉴" data-en="Menu">메뉴</h3>
-        <button type="button" data-act="menuclose" aria-label="닫기" data-ko-label="닫기" data-en-label="Close">✕</button>
+        <h3 data-ko="메뉴" data-en="Menu">Menu</h3>
+        <button type="button" data-act="menuclose" aria-label="Close" data-ko-label="닫기" data-en-label="Close">✕</button>
       </div>
-      <span class="menu-label" data-ko="단어장 선택" data-en="Choose a set">단어장 선택</span>
+      <span class="menu-label" data-ko="단어장 선택" data-en="Choose a set">Choose a set</span>
       <div id="setSel" class="menu-sets"></div>
-      <button type="button" data-act="tab" data-tab="sets" data-ko="단어장 관리" data-en="Manage sets">단어장 관리</button>
-      <button type="button" data-act="tab" data-tab="import" data-ko="가져오기 · 내보내기" data-en="Import · Export">가져오기 · 내보내기</button>
-      <span class="today" id="today">오늘 0문제</span>
-      <button type="button" class="gunit" data-act="settings" id="setBtn" aria-expanded="false" aria-controls="settingsBox"><span data-ko="설정" data-en="Settings">설정</span></button>
+      <button type="button" data-act="tab" data-tab="sets" data-ko="단어장 관리" data-en="Manage sets">Manage sets</button>
+      <button type="button" data-act="tab" data-tab="import" data-ko="가져오기 · 내보내기" data-en="Import · Export">Import · Export</button>
+      <span class="today" id="today"></span>
+      <button type="button" class="gunit" data-act="settings" id="setBtn" aria-expanded="false" aria-controls="settingsBox"><span data-ko="설정" data-en="Settings">Settings</span></button>
       <div class="settings" id="settingsBox" hidden>
-        <span class="menu-label" data-ko="화면 색" data-en="Theme">화면 색</span>
-        <div class="seg" role="group" aria-label="화면 색" data-ko-label="화면 색" data-en-label="Theme">
-          <button type="button" data-act="theme" data-v="auto" data-ko="자동" data-en="Auto">자동</button>
-          <button type="button" data-act="theme" data-v="light" data-ko="밝게" data-en="Light">밝게</button>
-          <button type="button" data-act="theme" data-v="dark" data-ko="어둡게" data-en="Dark">어둡게</button>
+        <span class="menu-label" data-ko="화면 색" data-en="Theme">Theme</span>
+        <div class="seg" role="group" aria-label="Theme" data-ko-label="화면 색" data-en-label="Theme">
+          <button type="button" data-act="theme" data-v="auto" data-ko="자동" data-en="Auto">Auto</button>
+          <button type="button" data-act="theme" data-v="light" data-ko="밝게" data-en="Light">Light</button>
+          <button type="button" data-act="theme" data-v="dark" data-ko="어둡게" data-en="Dark">Dark</button>
         </div>
-        <span class="menu-label" data-ko="글자 크기" data-en="Text size">글자 크기</span>
-        <div class="seg" role="group" aria-label="글자 크기" data-ko-label="글자 크기" data-en-label="Text size">
-          <button type="button" data-act="size" data-v="normal" data-ko="보통" data-en="Normal">보통</button>
-          <button type="button" data-act="size" data-v="large" data-ko="크게" data-en="Large">크게</button>
+        <span class="menu-label" data-ko="글자 크기" data-en="Text size">Text size</span>
+        <div class="seg" role="group" aria-label="Text size" data-ko-label="글자 크기" data-en-label="Text size">
+          <button type="button" data-act="size" data-v="normal" data-ko="보통" data-en="Normal">Normal</button>
+          <button type="button" data-act="size" data-v="large" data-ko="크게" data-en="Large">Large</button>
         </div>
-        <span class="menu-label" data-ko="하루 새 단어 (오늘의 복습)" data-en="New words a day (Daily review)">하루 새 단어 (오늘의 복습)</span>
-        <div class="seg" role="group" aria-label="하루 새 단어" data-ko-label="하루 새 단어" data-en-label="New words a day">
+        <span class="menu-label" data-ko="하루 새 단어 (오늘의 복습)" data-en="New words a day (Daily review)">New words a day (Daily review)</span>
+        <div class="seg" role="group" aria-label="New words a day" data-ko-label="하루 새 단어" data-en-label="New words a day">
           <button type="button" data-act="newcap" data-v="5">5</button>
           <button type="button" data-act="newcap" data-v="10">10</button>
           <button type="button" data-act="newcap" data-v="20">20</button>
@@ -66,13 +66,13 @@
     </div>
   </dialog>
 
-  <nav class="tabs" aria-label="메뉴" data-ko-label="메뉴" data-en-label="Menu">
+  <nav class="tabs" aria-label="Menu" data-ko-label="메뉴" data-en-label="Menu">
     <div class="tabs-in">
-      <button type="button" data-act="tab" data-tab="flash" data-ko="플래시카드" data-en="Flashcards">플래시카드</button>
-      <button type="button" data-act="tab" data-tab="quiz" data-ko="퀴즈" data-en="Quiz">퀴즈</button>
-      <button type="button" data-act="tab" data-tab="game" data-ko="게임" data-en="Game">게임</button>
-      <button type="button" data-act="tab" data-tab="grammar" data-ko="문법" data-en="Grammar">문법</button>
-      <button type="button" data-act="tab" data-tab="final" id="finalTab" data-ko="기말" data-en="Final">기말</button>
+      <button type="button" data-act="tab" data-tab="flash" data-ko="플래시카드" data-en="Flashcards">Flashcards</button>
+      <button type="button" data-act="tab" data-tab="quiz" data-ko="퀴즈" data-en="Quiz">Quiz</button>
+      <button type="button" data-act="tab" data-tab="game" data-ko="게임" data-en="Game">Game</button>
+      <button type="button" data-act="tab" data-tab="grammar" data-ko="문법" data-en="Grammar">Grammar</button>
+      <button type="button" data-act="tab" data-tab="final" id="finalTab" data-ko="기말" data-en="Final">Final</button>
     </div>
   </nav>
 
@@ -84,22 +84,22 @@
       <p id="dlgMsg"></p>
       <input id="dlgInput" type="text" autocomplete="off">
       <div class="row end">
-        <button value="cancel" type="submit" data-ko="취소" data-en="Cancel">취소</button>
-        <button value="ok" type="submit" id="dlgOk" class="primary" data-ko="확인" data-en="OK">확인</button>
+        <button value="cancel" type="submit" data-ko="취소" data-en="Cancel">Cancel</button>
+        <button value="ok" type="submit" id="dlgOk" class="primary" data-ko="확인" data-en="OK">OK</button>
       </div>
     </form>
   </dialog>
 
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
-  <script src="grammar.js?v=14"></script>
-  <script src="grammar2.js?v=14"></script>
-  <script src="grammar3.js?v=14"></script>
-  <script src="gloss.js?v=14"></script>
-  <script src="final1.js?v=14"></script>
-  <script src="final2.js?v=14"></script>
-  <script src="units.js?v=14"></script>
-  <script src="units2.js?v=14"></script>
-  <script src="app.js?v=14"></script>
+  <script src="grammar.js?v=15"></script>
+  <script src="grammar2.js?v=15"></script>
+  <script src="grammar3.js?v=15"></script>
+  <script src="gloss.js?v=15"></script>
+  <script src="final1.js?v=15"></script>
+  <script src="final2.js?v=15"></script>
+  <script src="units.js?v=15"></script>
+  <script src="units2.js?v=15"></script>
+  <script src="app.js?v=15"></script>
 </body>
 </html>
