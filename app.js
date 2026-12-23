@@ -670,7 +670,7 @@
     document.querySelectorAll('[data-ko]').forEach(el => { el.textContent = en ? el.dataset.en : el.dataset.ko; });
     document.querySelectorAll('[data-ko-label]').forEach(el => el.setAttribute('aria-label', en ? el.dataset.enLabel : el.dataset.koLabel));
     applyTheme();
-    const picked = { lang: db.settings.lang, theme: db.settings.theme || 'auto', size: db.settings.size || 'normal' };
+    const picked = { lang: db.settings.lang, theme: db.settings.theme || 'auto', size: db.settings.size || 'normal', newcap: String(newCap()) };
     Object.keys(picked).forEach(k => document.querySelectorAll(`[data-act="${k}"]`).forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === picked[k]))));
   }
 
@@ -726,7 +726,7 @@
   function renderHeader() {
     const curId = (cur() || {}).id;
     $('#setSel').innerHTML = db.sets.length
-      ? setGroups(s => `<button type="button" data-act="pick" data-id="${esc(s.id)}"${s.id === curId ? ' aria-current="true"' : ''}>${esc(s.name)} <span class="muted">${s.cards.length}</span></button>`,
+      ? setGroups(s => `<button type="button" data-act="setpick" data-id="${esc(s.id)}"${s.id === curId ? ' aria-current="true"' : ''}>${esc(s.name)} <span class="muted">${s.cards.length}</span></button>`,
         items => `<div class="gtopics">${items}</div>`)
       : `<p class="muted">${T('단어장 없음', 'No sets')}</p>`;
     const off = db.settings.hideCourse || 0;
@@ -928,10 +928,13 @@
   /* ================= Q2 기말 대비 ================= */
   // final1.js(Spanish 1), final2.js(Spanish 2)의 2~4과 정리와 문제. 숨긴 과정의 것은 안 보임. 주제별 최고 점수만 저장 (db.settings.finalBest)
   const FINALS = { 1: window.FINAL, 2: window.FINAL2 };
+  // 전체 복습: 모든 과의 문제를 섞어 20개씩. 맞힌 문제는 전부 끝날 때까지 다시 안 나옴 (db.settings.finSeen에 문제 번호 저장)
+  const MIX = { 'mix-all': ['전부 섞기', 'Everything'], 'mix-words': ['단어만', 'Vocab only'], 'mix-quiz': ['문법만', 'Grammar only'] };
+  const MIX_N = 20;
   let finPick = 1; // 둘 다 보일 때 고른 과정
   const finCourse = () => db.settings.hideCourse ? 3 - db.settings.hideCourse : finPick;
   const finData = () => FINALS[finCourse()];
-  const finKey = id => (id === 'exam' || id === 'verbs') && finCourse() === 2 ? id + '2' : id; // 점수 저장용 이름
+  const finKey = id => (id === 'exam' || id === 'verbs' || MIX[id]) && finCourse() === 2 ? id + '2' : id; // 점수 저장용 이름
   const finOpen = new Set(); // 펼쳐 둔 과와 주제
   let finMode = 'study';     // study: 정리 / practice: 주제별 연습 / exam: 모의고사
   let fin = null;            // 푸는 중: { c: 과정, id, items, n, log, answered, input, retry }
@@ -948,9 +951,16 @@
     return Object.keys(verbs).flatMap(v => persons.map((who, i) => ({ who, i })).filter(x => x.who !== 'vos')
       .map(x => ({ p: x.who + ' · ' + v, a: [verbs[v][x.i + 1]], show: verbs[v][x.i + 1], why: [v + ' = ' + verbs[v][0], v + ' = ' + verbs[v][0]] })));
   }
+  const mixPool = id => finParts().filter(p => id === 'mix-all' || (id === 'mix-words' ? p.words : p.quiz))
+    .flatMap(p => partItems(p).map((x, i) => Object.assign(x, { k: p.id + '#' + i })));
+  const mixSeen = id => (db.settings.finSeen || {})[finKey(id)] || [];
+  const mixLeft = id => { const seen = new Set(mixSeen(id)); return mixPool(id).filter(x => !seen.has(x.k)); };
   function startFinal(id) {
     let items;
-    if (id === 'verbs') items = shuffle(verbItems()).slice(0, 20);
+    if (MIX[id]) {
+      if (!mixLeft(id).length && db.settings.finSeen) delete db.settings.finSeen[finKey(id)]; // 다 맞혔으면 처음부터
+      items = shuffle(mixLeft(id)).slice(0, MIX_N);
+    } else if (id === 'verbs') items = shuffle(verbItems()).slice(0, 20);
     else if (id === 'exam') { // 과마다 단어 4문제 + 문법 6문제
       items = finData().units.flatMap(u => {
         const from = (k, n) => shuffle(u.parts.filter(p => p[k]).flatMap(partItems)).slice(0, n);
@@ -984,6 +994,11 @@
     const g = it.o ? { r: choice === it.i ? 'right' : 'wrong' } : finGrade(input, it.a);
     fin.log.push({ it, r: g.r, why: g.why, input: it.o ? (choice == null ? '' : it.o[choice]) : input.trim(), choice });
     fin.answered = true;
+    if (MIX[fin.id] && g.r === 'right' && !mixSeen(fin.id).includes(it.k)) {
+      const all = db.settings.finSeen = db.settings.finSeen || {};
+      all[finKey(fin.id)] = mixSeen(fin.id).concat(it.k);
+      save();
+    }
     if (fin.id === 'exam' && !fin.retry) return finNext(); // 모의고사는 끝나고 한꺼번에 채점
     render();
     const next = document.querySelector('[data-act="finnext"]');
@@ -992,7 +1007,7 @@
   function finNext() {
     if (!fin) return;
     fin.n++; fin.answered = false;
-    if (fin.n >= fin.items.length && !fin.retry) {
+    if (fin.n >= fin.items.length && !fin.retry && !MIX[fin.id]) {
       const best = db.settings.finalBest = db.settings.finalBest || {};
       best[finKey(fin.id)] = Math.max(best[finKey(fin.id)] || 0, Math.round(finScore() / fin.items.length * 100));
       save();
@@ -1004,9 +1019,11 @@
   }
   const finWhy = x => x.why === 'accent' ? T('악센트를 확인하세요.', 'Check the accents.') : x.why === 'article' ? T('관사(el, la, un, una…)도 같이 쓰세요.', 'Include the article (el, la, un, una…).') : '';
 
+  const mixProgress = id => { const n = mixPool(id).length, done = n - mixLeft(id).length; return T(`${n}문제 중 ${done}개 맞힘`, `${done} of ${n} done`); };
+
   function viewFinalRun(head) {
     const part = finParts().find(p => p.id === fin.id);
-    const name = part ? L(part.name) : fin.id === 'verbs' ? T('동사 변화', 'Verb forms') : T('모의고사', 'Practice final');
+    const mix = MIX[fin.id], name = part ? L(part.name) : mix ? T('전체 복습', 'Whole review') + ' · ' + L(mix) : fin.id === 'verbs' ? T('동사 변화', 'Verb forms') : T('모의고사', 'Practice final');
     const back = `<button type="button" data-act="finback">${T('나가기', 'Exit')}</button>`;
     const total = fin.items.length;
     if (fin.n >= total) {
@@ -1015,9 +1032,9 @@
         <p><b class="finok" lang="es">${esc(x.it.show)}</b> <span class="muted">${T('내 답', 'You')}: ${esc(x.input) || '—'}</span></p>
         ${finWhy(x) || x.it.why ? `<p class="hint">${esc(finWhy(x) || L(x.it.why))}</p>` : ''}</li>`).join('');
       return `<section class="panel">${head}
-        <div class="fb ${pct >= 80 ? 'right' : 'almost'}"><h3>${esc(name)}: ${pct}%</h3><p>${finScore()} / ${total}${fin.log.some(x => x.r === 'almost') ? ' · ' + T('악센트나 관사만 틀리면 반 점', 'half a point if only the accent or article is off') : ''}</p></div>
+        <div class="fb ${pct >= 80 ? 'right' : 'almost'}"><h3>${esc(name)}: ${pct}%</h3><p>${finScore()} / ${total}${fin.log.some(x => x.r === 'almost') ? ' · ' + T('악센트나 관사만 틀리면 반 점', 'half a point if only the accent or article is off') : ''}</p>${mix ? `<p>${mixProgress(fin.id)}</p>` : ''}</div>
         ${missed.length ? `<h3 style="margin-top:18px">${T('다시 볼 문제', 'Look at these again')}</h3><ul class="finmiss">${rows}</ul>` : ''}
-        <div class="row between" style="margin-top:12px">${back}<span class="row">${missed.length ? `<button type="button" data-act="finretry">${T('틀린 것만 다시', 'Retry missed')}</button>` : ''}<button type="button" class="primary" data-act="finstart" data-k="${fin.id}">${T('다시 풀기', 'Try again')}</button></span></div></section>`;
+        <div class="row between" style="margin-top:12px">${back}<span class="row">${missed.length ? `<button type="button" data-act="finretry">${T('틀린 것만 다시', 'Retry missed')}</button>` : ''}<button type="button" class="primary" data-act="finstart" data-k="${fin.id}">${!mix ? T('다시 풀기', 'Try again') : mixLeft(fin.id).length ? T('이어서 풀기', 'Keep going') : T('처음부터 다시', 'Start over')}</button></span></div></section>`;
     }
     const it = fin.items[fin.n], last = fin.answered ? fin.log[fin.log.length - 1] : null;
     const label = it.en ? T('스페인어로 쓰세요', 'Write it in Spanish') : it.o ? T('알맞은 답을 고르세요', 'Choose the answer') : fin.id === 'verbs' ? L(finData().verbAsk || ['현재형을 쓰세요', 'Write the present tense']) : T('빈칸에 들어갈 말을 쓰세요', 'Type what goes in the blank');
@@ -1064,7 +1081,11 @@
       return `<div><button type="button" class="gunit" data-act="fintoggle" data-v="${uid}" aria-expanded="${open}"><span>${T(u.u + '과', 'Unit ' + u.u)}</span><span class="muted fintitle" lang="es">${esc(u.title)}</span></button>${open ? `<div class="gtopics">${list}${write}</div>` : ''}</div>`;
     }).join('');
     const verbs = finMode === 'practice' ? `<div class="gtopics finverbs"><button type="button" data-act="finstart" data-k="verbs">${T('동사 변화 (2~4과 전체)', 'Verb forms (all units)')} <span class="muted">20</span>${best('verbs')}</button></div>` : '';
-    return `<section class="panel">${nav}<div class="gunits">${units}${verbs}</div></section>`;
+    const whole = finMode !== 'practice' ? '' : `<div class="finwhole"><b>${T('전체 복습 · 2~4과', 'Whole review · Units 2–4')}</b>
+      <p class="hint">${T('모든 과를 섞어서 20문제씩 나와요. 맞힌 문제는 빠지고, 틀린 문제는 다시 나와요.', 'All units mixed, 20 questions at a time. Questions you get right are done, and ones you miss come back.')}</p>
+      <div class="gtopics finverbs">${Object.keys(MIX).map(id => `<button type="button" data-act="finstart" data-k="${id}">${L(MIX[id])} <span class="muted">${mixProgress(id)}</span></button>`).join('')}</div>
+      <b>${T('과별 연습', 'Practice by unit')}</b></div>`;
+    return `<section class="panel">${nav}${whole}<div class="gunits">${units}${verbs}</div></section>`;
   }
 
   function render() {
@@ -1085,7 +1106,7 @@
     else if (tab === 'final') html = viewFinal();
     else if (!s) html = noSet();
     else if (!s.cards.length) html = `<section class="panel empty"><p>${T('이 단어장에는 카드가 없어요.', 'This set has no cards.')}</p></section>`;
-    else if (tab === 'flash') html = viewFlash(s);
+    else if (tab === 'flash') html = rs ? viewReview() : viewFlash(s);
     else if (tab === 'choice') html = viewChoice(s);
     else if (tab === 'game') html = viewGame(s);
     else html = viewType(s, tab);
@@ -1335,6 +1356,7 @@
     const enter = fcEnter ? ' enter' : '';
     fcEnter = false;
     return `<section class="panel">
+      ${revBar()}
       <div class="toolbar">
         <div class="seg" role="group" aria-label="${T('앞면', 'Front side')}">
           <button type="button" data-act="fcfront" data-v="term" aria-pressed="${termFront}">${T('앞면 스페인어', 'Spanish first')}</button>
@@ -1393,6 +1415,161 @@
     el.classList.remove('enter'); // 들어오는 애니메이션이 남아 있으면 날아가는 애니메이션을 덮어씀
     el.classList.add(yes ? 'out-yes' : 'out-no');
     setTimeout(() => { fcBusy = false; fcEnter = true; fcMove(1); }, 480);
+  }
+
+  /* ================= 오늘의 복습 (Anki식 간격 반복) =================
+     카드의 rv = { iv: 간격(일, 0이면 다시 외우는 중), ef: 간격 배수, due: 나올 날 번호, at: 마지막으로 본 날 번호 }. rv가 없으면 새 단어.
+     db.rev = { day, fresh: 오늘 시작한 새 단어 수, old: 오늘 푼 예정 복습 수 }.
+     퀴즈와 일반 플래시카드는 이 날짜를 바꾸지 않음 (시험 직전 벼락치기로 날짜가 멀리 밀리지 않게) */
+  const REV_CAP = 100;  // 하루에 낼 예정 복습의 최대 개수
+  const AGAIN_GAP = 4;  // '다시'를 누른 단어는 다른 카드 몇 장 뒤에 나옴
+  const MAX_IV = 365;
+  const dayNo = () => { const d = new Date(); return Math.floor(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 864e5); };
+  // g: 1 다시, 2 어려움, 3 좋음, 4 쉬움 → 새 rv
+  function schedule(rv, g, day) {
+    const ef = rv ? rv.ef : 2.5;
+    if (!rv || !rv.iv) return { iv: [0, 1, 1, 4][g - 1], ef, due: day + [0, 1, 1, 4][g - 1], at: day };
+    if (g === 1) return { iv: 0, ef: Math.max(1.3, ef - 0.2), due: day, at: day };
+    const late = Math.max(0, day - rv.due); // 늦게 봤는데도 기억하면 간격을 더 늘림
+    const hard = Math.max(rv.iv + 1, Math.round(rv.iv * 1.2));
+    const good = Math.max(hard + 1, Math.round((rv.iv + late / 2) * ef));
+    const easy = Math.max(good + 1, Math.round((rv.iv + late) * ef * 1.3));
+    const iv = Math.min(MAX_IV, [hard, good, easy][g - 2]);
+    return { iv, ef: Math.max(1.3, ef + [-0.15, 0, 0.15][g - 2]), due: day + iv, at: day };
+  }
+  const ivText = n => n === 0 ? T('조금 뒤', 'soon')
+    : n < 30 ? T(n + '일', n + (n === 1 ? ' day' : ' days'))
+    : n < 360 ? T(`약 ${Math.round(n / 30)}개월`, `${Math.round(n / 30)} month${Math.round(n / 30) === 1 ? '' : 's'}`)
+    : T('1년', '1 year');
+
+  const newCap = () => +db.settings.newcap || 10;
+  const revDay = () => db.rev && db.rev.day === dayNo() ? db.rev : { day: dayNo(), fresh: 0, old: 0 };
+  let rs = null; // 복습 중: { id, flipped, input, result, turn, wait: {카드 id: 다시 나올 차례}, tally: [다시, 어려움, 좋음, 쉬움] }
+
+  // 오늘 볼 카드. due: 예정된 복습(많이 밀린 것부터), again: 다시 외우는 중, fresh: 고른 단어장의 새 단어
+  function revPlan() {
+    const day = dayNo(), did = revDay(), due = [], again = [];
+    db.sets.filter(x => !isHidden(x)).forEach(x => x.cards.forEach(c => {
+      if (c.rv && c.rv.due <= day) (c.rv.iv ? due : again).push(c);
+    }));
+    due.sort((a, b) => a.rv.due - b.rv.due);
+    const s = cur();
+    const fresh = s && !isHidden(s) ? s.cards.filter(c => !c.rv).slice(0, Math.max(0, newCap() - did.fresh)) : [];
+    return { due: due.slice(0, Math.max(0, REV_CAP - did.old)), again, fresh };
+  }
+  const revCard = id => { for (const x of db.sets) { const c = !isHidden(x) && x.cards.find(k => k.id === id); if (c) return c; } return null; };
+  function revNext() {
+    const p = revPlan(), last = rs.id;
+    const any = a => a[Math.floor(Math.random() * a.length)];
+    const ready = p.again.filter(c => (rs.wait[c.id] || 0) <= rs.turn && c.id !== last);
+    let c = null;
+    if (ready.length) c = ready[0];
+    else if (p.due.length || p.fresh.length) {
+      // 예정 복습과 새 단어를 섞음. 같은 날짜로 밀린 것끼리는 무작위
+      c = Math.random() * (p.due.length + p.fresh.length) < p.due.length ? any(p.due.filter(x => x.rv.due === p.due[0].rv.due)) : p.fresh[0];
+    } else if (p.again.length) { // 남은 게 '다시'뿐이면 가장 오래 기다린 것
+      const q = p.again.length > 1 ? p.again.filter(x => x.id !== last) : p.again;
+      c = q.reduce((a, b) => (rs.wait[b.id] || 0) < (rs.wait[a.id] || 0) ? b : a);
+    }
+    Object.assign(rs, { id: c ? c.id : null, isNew: !!c && !c.rv, flipped: false, input: '', result: null });
+  }
+  function revRate(c, g, r) {
+    const day = dayNo(), did = revDay();
+    if (!c.rv) did.fresh++; else if (c.rv.iv) did.old++;
+    c.rv = schedule(c.rv, g, day);
+    db.rev = did;
+    rs.turn++;
+    rs.tally[g - 1]++;
+    if (g === 1) rs.wait[c.id] = rs.turn + AGAIN_GAP;
+    record(c, r); // 맞음/틀림 횟수도 같이 셈. record()가 저장함
+  }
+  function revFlip() {
+    if (!rs || !rs.id || db.settings.revMode === 'type') return;
+    const el = $('#rvCard');
+    if (!el) return;
+    el.classList.toggle('flipped');
+    if (rs.flipped) return;
+    rs.flipped = true; // 한 번 뒤집으면 평가 버튼은 계속 보임
+    $('#rvShow').hidden = true; $('#rvRate').hidden = false;
+  }
+  function revPress(g) {
+    if (!rs || !rs.flipped || db.settings.revMode === 'type') return;
+    const c = revCard(rs.id);
+    if (c) revRate(c, g, ['wrong', 'half', 'right', 'right'][g - 1]);
+    revNext(); render();
+  }
+  function revType(skip) {
+    const c = rs && !rs.result && revCard(rs.id), i = $('#rvIn');
+    if (!c || !i) return;
+    const input = skip ? '' : i.value.trim();
+    if (!skip && !input) { toast(T('답을 입력해 주세요', 'Type an answer first')); i.focus(); return; }
+    const rev = db.settings.typeDir === 'def';
+    const x = skip ? { r: 'wrong', why: '' } : rev ? grade(input, c.def, 'def') : grade(input, c.term, 'es');
+    revRate(c, x.r === 'right' ? 3 : x.r === 'wrong' ? 1 : 2, x.r);
+    rs.result = Object.assign(x, { input });
+    render();
+    const n = $('#rvNext'); if (n) n.focus({ preventScroll: true });
+  }
+  const revFocus = () => { const i = $('#rvIn'); if (i && !i.disabled) i.focus({ preventScroll: true }); };
+
+  // 플래시카드 화면 위의 시작 버튼
+  function revBar() {
+    const p = revPlan(), n = p.due.length + p.again.length;
+    const left = n + p.fresh.length;
+    return `<button type="button" class="revbar${left ? ' on' : ''}" data-act="rvstart"><b>${T('오늘의 복습', 'Daily review')}</b><span>${left
+      ? T(`복습 ${n} · 새 단어 ${p.fresh.length}`, `${n} due · ${p.fresh.length} new`) : T('오늘은 끝!', 'Done for today')}</span></button>`;
+  }
+  function viewReview() {
+    const p = revPlan(), typing = db.settings.revMode === 'type';
+    let c = rs.id && revCard(rs.id);
+    // 단어가 지워지거나 숨겨졌거나 다른 탭에서 이미 복습했으면 다음 카드로
+    if (!rs.result && (!c || !(p.due.includes(c) || p.again.includes(c) || p.fresh.includes(c)))) { revNext(); c = rs.id && revCard(rs.id); }
+    const back = `<button type="button" data-act="rvexit">${T('나가기', 'Exit')}</button>`;
+    if (!c) {
+      const day = dayNo(), total = rs.tally.reduce((a, b) => a + b, 0);
+      let tomorrow = 0;
+      db.sets.filter(x => !isHidden(x)).forEach(x => x.cards.forEach(k => { if (k.rv && k.rv.due <= day + 1) tomorrow++; }));
+      const names = [T('다시', 'Again'), T('어려움', 'Hard'), T('좋음', 'Good'), T('쉬움', 'Easy')];
+      return `<section class="panel empty"><h2>${T('오늘 복습 끝!', 'Done for today!')}</h2>
+        ${total ? `<p>${T(`이번에 ${total}번 답했어요.`, `You answered ${total} card${total === 1 ? '' : 's'} this time.`)}</p><p class="muted">${names.map((n, i) => n + ' ' + rs.tally[i]).join(' · ')}</p>` : ''}
+        <p>${T(`내일 복습할 단어: ${Math.min(tomorrow, REV_CAP)}개`, `Due tomorrow: ${Math.min(tomorrow, REV_CAP)}`)}</p>
+        <p class="muted">${T(`새 단어는 하루 ${newCap()}개까지, 지금 고른 단어장에서 나와요. 옆 메뉴의 설정에서 바꿀 수 있어요.`, `New words come from your selected set, up to ${newCap()} a day. Change this under Settings in the side menu.`)}</p>
+        <button type="button" class="primary" data-act="rvexit">${T('플래시카드로', 'Back to flashcards')}</button></section>`;
+    }
+    const esFirst = typing ? db.settings.typeDir === 'def' : db.settings.flashFront === 'term';
+    const F = esFirst ? c.term : c.def, B = esFirst ? c.def : c.term;
+    const fl = esFirst ? ' lang="es"' : '', bl = esFirst ? '' : ' lang="es"';
+    const seg = (act, v, on, label) => `<button type="button" data-act="${act}" data-v="${v}" aria-pressed="${on}">${label}</button>`;
+    const head = `<div class="toolbar">${back}
+        <div class="seg" role="group" aria-label="${T('복습 방식', 'Review style')}">${seg('rvmode', 'flip', !typing, T('뒤집기', 'Flip'))}${seg('rvmode', 'type', typing, T('쓰기', 'Type'))}</div>
+        <div class="seg" role="group" aria-label="${T('앞면', 'Front side')}">${seg('rvfront', 'es', esFirst, T('스페인어 먼저', 'Spanish first'))}${seg('rvfront', 'def', !esFirst, T('뜻 먼저', 'Meaning first'))}</div>
+        <span class="count">${T(`복습 ${p.due.length + p.again.length} · 새 단어 ${p.fresh.length}`, `${p.due.length + p.again.length} due · ${p.fresh.length} new`)}</span></div>
+      ${rs.isNew ? `<span class="st new">${T('새 단어', 'New word')}</span>` : ''}`;
+    if (!typing) {
+      const day = dayNo(), names = [T('다시', 'Again'), T('어려움', 'Hard'), T('좋음', 'Good'), T('쉬움', 'Easy')];
+      const es = T('스페인어', 'Spanish'), mean = T('뜻', 'Meaning');
+      return `<section class="panel revcard">${head}
+        <button type="button" class="flip enter${rs.flipped ? ' flipped' : ''}" id="rvCard" data-act="rvflip" aria-label="${T('카드 뒤집기', 'Flip card')}"><span class="inner">
+          <span class="face front"><small>${esFirst ? es : mean}</small><b${fl}>${esc(F)}</b><small>${T('눌러서 뒤집기', 'Tap to flip')}</small></span>
+          <span class="face back"><small>${esFirst ? mean : es}</small><b${bl}>${esc(B)}</b></span></span></button>
+        <div class="row center fc-acts" id="rvShow"${rs.flipped ? ' hidden' : ''}><button type="button" class="primary" data-act="rvflip">${T('정답 보기', 'Show answer')}</button></div>
+        <div class="rvrate" id="rvRate" role="group" aria-label="${T('얼마나 잘 기억했나요?', 'How well did you remember?')}"${rs.flipped ? '' : ' hidden'}>${names.map((n, i) =>
+          `<button type="button" class="${['bad', '', 'good', 'good'][i]}" data-act="rvrate" data-v="${i + 1}"><b>${n}</b><small>${ivText(schedule(c.rv, i + 1, day).iv)}</small></button>`).join('')}</div>
+        <p class="hint hide-sm" style="text-align:center;margin-top:12px">${T('스페이스: 뒤집기 · 1~4: 평가', 'Space: flip · 1–4: rate')}</p></section>`;
+    }
+    const R = rs.result;
+    const title = !R ? '' : R.r === 'right' ? T('정답!', 'Correct!') : R.r === 'half' ? T('반만 앎 · 전체를 써 보세요', 'Half known · type the whole phrase')
+      : R.r === 'almost' ? (R.why === 'article' ? T('거의 맞음 · 관사를 확인하세요', 'Almost · check the article') : T('거의 맞음 · 악센트를 확인하세요', 'Almost · check the accents'))
+      : R.input ? T('오답', 'Wrong') : T('정답은 이거예요', "Here's the answer");
+    return `<section class="panel">${head}
+      <span class="qlabel">${esFirst ? T('스페인어를 보고 뜻을 쓰세요', 'Write the meaning') : T('뜻을 보고 스페인어로 쓰세요', 'Write it in Spanish')}</span>
+      <div class="prompt"${fl}>${esc(F)}</div>
+      <form id="rvForm" autocomplete="off"><input type="text" id="rvIn" class="finin"${bl} autocapitalize="off" autocorrect="off" spellcheck="false" aria-label="${T('답', 'Answer')}" value="${esc(R ? R.input : rs.input)}"${R ? ' disabled' : ''}>
+        ${R ? '' : `${esFirst ? '<div style="height:12px"></div>' : `<div class="accents">${ACCENTS.map(ch => `<button type="button" data-act="rvacc" data-ch="${ch}" aria-label="${T(ch + ' 넣기', 'Insert ' + ch)}">${ch}</button>`).join('')}</div>`}
+        <div class="row between"><button type="button" data-act="rvskip">${T('모르겠어요', "I don't know")}</button><button type="submit" class="primary">${T('확인', 'Check')}</button></div>`}</form>
+      ${R ? `<div class="fb ${R.r === 'half' ? 'almost' : R.r}"><h3>${title}</h3><p class="ans"${bl}>${esc(B)}</p>${R.input && norm(R.input) !== norm(B) ? `<p>${T('내 답', 'Your answer')}: <span${bl}>${esc(R.input)}</span></p>` : ''}
+        <p class="mini">${T('다음 복습', 'Next review')}: ${ivText(c.rv ? c.rv.iv : 0)}</p></div>
+        <div class="row end" style="margin-top:12px"><button type="button" class="primary" id="rvNext" data-act="rvnext">${T('다음 단어', 'Next word')}</button></div>` : ''}</section>`;
   }
 
   /* ---------- 객관식 ---------- */
@@ -1744,6 +1921,7 @@
         db.settings.lang = b.dataset.v; save(); render(); break;
       case 'theme': db.settings.theme = b.dataset.v; save(); applyStatic(); break;
       case 'size': db.settings.size = b.dataset.v; save(); applyStatic(); break;
+      case 'newcap': db.settings.newcap = +b.dataset.v; save(); render(); break;
       case 'settings': {
         const box = $('#settingsBox');
         box.hidden = !box.hidden;
@@ -1755,7 +1933,7 @@
         tab = b.dataset.tab === 'quiz' ? (db.settings.quiz || 'choice') : b.dataset.tab;
         if (QUIZ.includes(tab)) db.settings.quiz = tab;
         if ($('#menu').open) $('#menu').close();
-        db.settings.tab = tab; game = null; gram = null; fin = null; save(); render(); window.scrollTo(0, 0); break;
+        db.settings.tab = tab; game = null; gram = null; fin = null; rs = null; save(); render(); window.scrollTo(0, 0); break;
       case 'menu': if ($('#menu').showModal) $('#menu').showModal(); else $('#menu').setAttribute('open', ''); break;
       case 'menuclose': $('#menu').close(); break;
       case 'gtile': gameTap(+b.dataset.i); break;
@@ -1821,7 +1999,7 @@
         if (again) again.focus({ preventScroll: true });
         break;
       }
-      case 'pick': db.current = b.dataset.id; save(); $('#menu').close(); render(); break;
+      case 'setpick': db.current = b.dataset.id; save(); $('#menu').close(); render(); break;
       case 'grampick': gramPick(+b.dataset.i); break;
       case 'gramnext': if (gram) { gram.n++; gram.picked = null; render(); } break;
       case 'select':
@@ -1904,12 +2082,12 @@
         if (!s) break;
         const yes = await ask({
           title: T('학습 기록 초기화', 'Reset progress'),
-          msg: T(`'${s.name}'의 맞음/틀림 기록을 모두 0으로 돌려요. 단어는 그대로 남아요.`,
-            `Sets all right/wrong counts in '${s.name}' back to 0. The words stay.`),
+          msg: T(`'${s.name}'의 맞음/틀림 기록과 복습 날짜를 모두 지워요. 단어는 그대로 남아요.`,
+            `Clears all right/wrong counts and review dates in '${s.name}'. The words stay.`),
           ok: T('초기화', 'Reset'), danger: true
         });
         if (!yes) break;
-        s.cards.forEach(c => { c.right = 0; c.wrong = 0; c.almost = 0; delete c.half; c.last = null; delete c.tStreak; delete c.tAt; delete c.tLast; });
+        s.cards.forEach(c => { c.right = 0; c.wrong = 0; c.almost = 0; delete c.half; c.last = null; delete c.tStreak; delete c.tAt; delete c.tLast; delete c.rv; });
         save(); render(); toast(T('기록을 초기화했어요', 'Progress reset'));
         break;
       }
@@ -1917,6 +2095,27 @@
       case 'copy': if (s) copyText(exportText(s)); break;
       case 'download': if (s) download(s); break;
       case 'flip': flip(); break;
+      case 'rvstart': rs = { id: null, turn: 0, wait: {}, tally: [0, 0, 0, 0] }; revNext(); render(); window.scrollTo(0, 0); revFocus(); break;
+      case 'rvexit': rs = null; render(); break;
+      case 'rvflip': revFlip(); break;
+      case 'rvrate': revPress(+b.dataset.v); break;
+      case 'rvskip': revType(true); break;
+      case 'rvnext': if (rs) { revNext(); render(); revFocus(); } break;
+      case 'rvmode': case 'rvfront':
+        if (!rs) break;
+        if (act === 'rvmode') db.settings.revMode = b.dataset.v;
+        else if (db.settings.revMode === 'type') db.settings.typeDir = b.dataset.v === 'es' ? 'def' : 'es';
+        else db.settings.flashFront = b.dataset.v === 'es' ? 'term' : 'def';
+        save();
+        if (rs.result) revNext(); // 이미 답한 단어는 넘어감
+        rs.flipped = false; rs.input = '';
+        render(); revFocus();
+        break;
+      case 'rvacc': {
+        const i = $('#rvIn');
+        if (i) { i.setRangeText(b.dataset.ch, i.selectionStart, i.selectionEnd, 'end'); rs.input = i.value; i.focus(); }
+        break;
+      }
       case 'fcfront': db.settings.flashFront = b.dataset.v; if (fc) fc.flipped = false; save(); render(); break;
       case 'fcshuffle': {
         if (!fc) break;
@@ -1963,6 +2162,7 @@
   // 가져오기 입력값
   main.addEventListener('input', e => {
     const el = e.target;
+    if (el.id === 'rvIn') { if (rs) rs.input = el.value; return; }
     if (el.id === 'impText') impDraft.text = el.value;
     else if (el.id === 'impName') { impDraft.name = el.value; return; }
     else if (el.id === 'impCustom') impDraft.custom = el.value;
@@ -1998,6 +2198,7 @@
   });
   main.addEventListener('submit', e => {
     if (e.target.id === 'addWord') { e.preventDefault(); addCardToSet(); }
+    if (e.target.id === 'rvForm') { e.preventDefault(); revType(false); }
     if (e.target.id === 'finForm') { e.preventDefault(); if ($('#finIn').value.trim()) finAnswer($('#finIn').value, null); }
   });
   main.addEventListener('focusin', e => {
@@ -2028,7 +2229,11 @@
     if (e.target.closest && e.target.closest('input, textarea, select, dialog')) return;
     const s = cur();
     if (!s || !s.cards.length) return;
-    if (tab === 'flash') {
+    if (tab === 'flash' && rs) {
+      if (e.key === ' ' && e.target.closest('button')) return; // 버튼 기본 동작
+      if (e.key === ' ' || e.key === 'ArrowUp' || e.key === 'ArrowDown') { e.preventDefault(); revFlip(); }
+      else if (/^[1-4]$/.test(e.key)) revPress(+e.key);
+    } else if (tab === 'flash') {
       // ← 몰라요(카드가 왼쪽으로), → 알아요(오른쪽으로), ↑ ↓ 스페이스 뒤집기. 이전/다음은 버튼으로만
       if (e.key === ' ') {
         if (e.target.id === 'fcCard') return; // 버튼 기본 동작이 뒤집음

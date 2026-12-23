@@ -425,6 +425,21 @@ dialog p:empty { display: none; }
 /* ===== 기말 대비 ===== */
 .finnav { display: flex; }
 .fincourse { margin-bottom: 14px; }
+
+.finwhole { margin-top: 18px; }
+.finwhole .gtopics { margin-bottom: 18px; }
+
+/* 오늘의 복습 */
+@media (max-width: 640px) {
+  .revcard .flip, .revcard .inner { height: 200px; min-height: 0; }
+}
+.revbar { display: flex; width: 100%; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 14px; padding: 10px 16px; text-align: left; }
+.revbar span { color: var(--mute); font-weight: 500; font-variant-numeric: tabular-nums; }
+.revbar.on { border-color: var(--red); }
+.fc-acts[hidden], .rvrate[hidden] { display: none; }
+.rvrate { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-top: 18px; }
+.rvrate button { display: grid; gap: 2px; justify-items: center; padding: 8px 2px; }
+.rvrate small { font-weight: 500; font-size: 13px; }
 .finnav button { flex: 1; padding: 0 6px; }
 .fintitle { overflow: hidden; text-overflow: ellipsis; }
 .gtopics .finpart span { white-space: normal; }
