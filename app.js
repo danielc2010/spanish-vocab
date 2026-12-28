@@ -594,8 +594,13 @@
     if (!m) return { arts: [], rest: s };
     return { arts: m[1].split('/').map(a => a.trim()), rest: s.slice(m[0].length) };
   }
+  // 스페인어 답을 느슨하게 비교: 악센트와 관사(문장 가운데 것도)를 뺀 글자
+  const artWords = new Set(ARTS.es.split('|'));
+  const artsIn = s => s.split(' ').filter(w => artWords.has(w));
+  const plain = s => strip(s.split(' ').filter(w => !artWords.has(w)).join(' '));
   // dir: 'es' = 스페인어로 답하기, 'def' = 뜻으로 답하기
   // 돌려주는 값: { r: 'right'|'almost'|'half'|'wrong', why: ''|'accent'|'article'|'part' }
+  // 악센트가 없거나 관사를 안 쓴 것은 정답. 틀린 관사를 쓴 것만 '거의 맞음'
   function grade(input, term, dir) {
     dir = dir || 'es';
     const lang = dir === 'es' ? 'es' : 'en';
@@ -620,7 +625,11 @@
     // 스페인어에서 다른 관사를 쓰면 (el casa) 거의 맞음
     const wrongArt = lang === 'es' && xi.arts.length && arts.size && !xi.arts.some(a => arts.has(a));
     if (has(x) || has(xi.rest)) return wrongArt && !has(x) ? { r: 'almost', why: 'article' } : { r: 'right', why: '' };
-    if (lang === 'es' && (hasLoose(x) || hasLoose(xi.rest))) return { r: 'almost', why: wrongArt ? 'article' : 'accent' };
+    if (hasLoose(x) || hasLoose(xi.rest)) return wrongArt ? { r: 'almost', why: 'article' } : { r: 'right', why: 'accent' };
+    if (lang === 'es' && plain(x)) { // 가운데 관사를 뺀 경우: leer el periódico → leer periódico
+      const hit = [...A].filter(v => plain(v) === plain(x));
+      if (hit.length) return artsIn(x).every(a => hit.some(v => artsIn(v).includes(a))) ? { r: 'right', why: '' } : { r: 'almost', why: 'article' };
+    }
     if (isPart(xi.rest, pieces, lang)) return { r: 'half', why: 'part' }; // 맞음도 틀림도 아님
     return { r: 'wrong', why: '' };
   }
@@ -723,6 +732,17 @@
     }).join('');
   }
 
+  // 좁은 화면에서 고른 탭이 가려져 있으면 보이게 밀어 줌
+  function showTab() {
+    const bar = $('.tabs-in'), on = bar.querySelector('[aria-current]');
+    if (on) {
+      const x = on.getBoundingClientRect(), y = bar.getBoundingClientRect();
+      if (x.right > y.right) bar.scrollLeft += x.right - y.right + 12; else if (x.left < y.left) bar.scrollLeft -= y.left - x.left + 12;
+    }
+  }
+  // 글꼴이 늦게 오거나 글자 크기를 바꿔서 탭 너비가 달라졌을 때도
+  if (window.ResizeObserver) new ResizeObserver(showTab).observe($('#roadTab'));
+
   function renderHeader() {
     const curId = (cur() || {}).id;
     $('#setSel').innerHTML = db.sets.length
@@ -738,6 +758,7 @@
     document.querySelectorAll('.tabs button, #menu [data-tab]').forEach(b => {
       if (b.dataset.tab === tab || (b.dataset.tab === 'quiz' && QUIZ.includes(tab))) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
     });
+    showTab();
   }
 
   /* ================= 게임 ================= */
@@ -1377,26 +1398,26 @@
     }
     fin = { c: finCourse(), id, items, n: 0, log: [], answered: false, input: '', retry: false };
   }
-  // 정답 / 악센트나 관사만 다름(almost) / 오답
-  function finGrade(input, answers) {
+  // 악센트나 관사를 안 쓴 것은 정답(full = 제대로 쓴 답). 단어 문제에서 틀린 관사를 쓰면 almost
+  function finGrade(input, answers, vocab) {
     const x = norm(input);
     if (!x) return { r: 'wrong' };
-    const forms = answers.flatMap(a => {
-      const m = /^(.*\S)\/(a|as)$/.exec(a); // rojo/a, doscientos/as, estar casado/a
-      return m ? [a, m[1], m[1].replace(/os?$/, '') + m[2]] : [a];
-    }).map(norm);
-    if (forms.includes(x)) return { r: 'right' };
-    if (forms.some(f => strip(f) === strip(x))) return { r: 'almost', why: 'accent' };
-    const noArt = f => f.replace(/^(el|la|los|las|un|una|unos|unas) /, '');
-    if (forms.some(f => noArt(f) !== f && strip(noArt(f)) === strip(x))) return { r: 'almost', why: 'article' };
-    return { r: 'wrong' };
+    const forms = answers.flatMap(full => {
+      const m = /^(.*\S)\/(a|as)$/.exec(full); // rojo/a, doscientos/as, estar casado/a
+      return (m ? [full, m[1], m[1].replace(/os?$/, '') + m[2]] : [full]).map(f => ({ f: norm(f), full }));
+    });
+    if (forms.some(y => y.f === x)) return { r: 'right' };
+    const near = forms.filter(y => strip(y.f) === strip(x) || (plain(x) && plain(y.f) === plain(x)));
+    const ok = near.find(y => artsIn(x).every(a => artsIn(y.f).includes(a)));
+    if (ok) return { r: 'right', full: ok.full };
+    return near.length && vocab ? { r: 'almost', why: 'article' } : { r: 'wrong' };
   }
   const finScore = () => fin.log.reduce((n, x) => n + (x.r === 'right' ? 1 : x.r === 'almost' ? 0.5 : 0), 0);
   function finAnswer(input, choice) {
     if (!fin || fin.answered || !fin.items[fin.n]) return;
     const it = fin.items[fin.n];
-    const g = it.o ? { r: choice === it.i ? 'right' : 'wrong' } : finGrade(input, it.a);
-    fin.log.push({ it, r: g.r, why: g.why, input: it.o ? (choice == null ? '' : it.o[choice]) : input.trim(), choice });
+    const g = it.o ? { r: choice === it.i ? 'right' : 'wrong' } : finGrade(input, it.a, it.en);
+    fin.log.push({ it, r: g.r, why: g.why, full: g.full, input: it.o ? (choice == null ? '' : it.o[choice]) : input.trim(), choice });
     fin.answered = true;
     if (MIX[fin.id] && g.r === 'right' && !mixSeen(fin.id).includes(it.k)) {
       const all = db.settings.finSeen = db.settings.finSeen || {};
@@ -1416,12 +1437,13 @@
       best[finKey(fin.id)] = Math.max(best[finKey(fin.id)] || 0, Math.round(finScore() / fin.items.length * 100));
       save();
     }
+    if (fin.n >= fin.items.length && !fin.retry) roadMark(Math.round(finScore() / fin.items.length * 100));
     render();
     if (fin.n >= fin.items.length) window.scrollTo(0, 0);
     const inp = $('#finIn');
     if (inp) inp.focus({ preventScroll: true });
   }
-  const finWhy = x => x.why === 'accent' ? T('악센트를 확인하세요.', 'Check the accents.') : x.why === 'article' ? T('관사(el, la, un, una…)도 같이 쓰세요.', 'Include the article (el, la, un, una…).') : '';
+  const finWhy = x => x.why === 'article' ? T('관사가 달라요. 관사는 안 써도 되지만, 쓴다면 맞는 걸 써야 해요.', 'Wrong article. You can leave it out, but if you write one it has to be the right one.') : '';
 
   const mixProgress = id => { const n = mixPool(id).length, done = n - mixLeft(id).length; return T(`${n}문제 중 ${done}개 맞힘`, `${done} of ${n} done`); };
 
@@ -1444,11 +1466,11 @@
       { t: missed.length ? 'Look at these again: ' + missed.join(', ') : 'Everything correct!', gap: 2 }]];
     fin.log.forEach((x, i) => {
       const it = x.it, why = it.why && it.why[1];
-      const [word, color] = { right: ['Correct', green], almost: [x.why === 'article' ? 'Almost, check the article' : 'Almost, check the accents', amber], wrong: ['Wrong', red] }[x.r];
+      const [word, color] = { right: ['Correct', green], almost: ['Almost, check the article', amber], wrong: ['Wrong', red] }[x.r];
       blocks.push([{ t: `${i + 1}. ${it.p}`, bold: true, size: 12, gap: 14 }, { t: finAsk(it)[1], size: 9, color: grey, indent: 18 }]
         .concat((it.o || []).map((o, k) => ({ t: 'abcdefgh'[k] + ') ' + o, indent: 18 })),
           { t: `Your answer: ${x.input || '(blank)'} - ${word}`, color, indent: 18, gap: 2 },
-          x.r === 'right' ? [] : { t: 'Answer: ' + it.show, bold: true, indent: 18 },
+          x.r === 'right' ? (x.full ? { t: 'Full spelling: ' + x.full, indent: 18 } : []) : { t: 'Answer: ' + it.show, bold: true, indent: 18 },
           why ? { t: why, size: 10, color: grey, indent: 18 } : []));
     });
     saveFile(makePdf(title, blocks), `Spanish-${fin.c}-Final-${finName()[1].replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '')}${fin.retry ? '-missed' : ''}-${date}.pdf`);
@@ -1464,7 +1486,7 @@
         <p><b class="finok" lang="es">${esc(x.it.show)}</b> <span class="muted">${T('내 답', 'You')}: ${esc(x.input) || '—'}</span></p>
         ${finWhy(x) || x.it.why ? `<p class="hint">${esc(finWhy(x) || L(x.it.why))}</p>` : ''}</li>`).join('');
       return `<section class="panel">${head}
-        <div class="fb ${pct >= 80 ? 'right' : 'almost'}"><h3>${esc(name)}: ${pct}%</h3><p>${finScore()} / ${total}${fin.log.some(x => x.r === 'almost') ? ' · ' + T('악센트나 관사만 틀리면 반 점', 'half a point if only the accent or article is off') : ''}</p>${mix ? `<p>${mixProgress(fin.id)}</p>` : ''}</div>
+        <div class="fb ${pct >= 80 ? 'right' : 'almost'}"><h3>${esc(name)}: ${pct}%</h3><p>${finScore()} / ${total}${fin.log.some(x => x.r === 'almost') ? ' · ' + T('관사만 틀리면 반 점', 'half a point if only the article is wrong') : ''}</p>${mix ? `<p>${mixProgress(fin.id)}</p>` : ''}</div>
         <div class="row" style="margin-top:12px"><button type="button" data-act="finpdf">${T('결과 PDF 다운로드 (영어)', 'Download results PDF')}</button></div>
         ${missed.length ? `<h3 style="margin-top:18px">${T('다시 볼 문제', 'Look at these again')}</h3><ul class="finmiss">${rows}</ul>` : ''}
         <div class="row between" style="margin-top:12px">${back}<span class="row">${missed.length ? `<button type="button" data-act="finretry">${T('틀린 것만 다시', 'Retry missed')}</button>` : ''}<button type="button" class="primary" data-act="finstart" data-k="${fin.id}">${!mix ? T('다시 풀기', 'Try again') : mixLeft(fin.id).length ? T('이어서 풀기', 'Keep going') : T('처음부터 다시', 'Start over')}</button></span></div></section>`;
@@ -1477,20 +1499,21 @@
         ${last ? '' : `<div class="accents">${ACCENTS.map(ch => `<button type="button" data-act="finacc" data-ch="${ch}" aria-label="${T(ch + ' 넣기', 'Insert ' + ch)}">${ch}</button>`).join('')}</div>
         <div class="row between"><button type="button" data-act="finskip">${T('모르겠어요', "I don't know")}</button><button type="submit" class="primary">${T('확인', 'Check')}</button></div>`}</form>`;
     const fb = !last ? '' : `<div class="fb ${last.r}"><h3>${last.r === 'right' ? T('정답!', 'Correct!') : last.r === 'almost' ? T('거의 맞음', 'Almost') : T('오답', 'Wrong')}</h3>
-        ${last.r === 'right' ? '' : `<p class="ans" lang="es">${esc(it.show)}</p>`}${finWhy(last) ? `<p>${finWhy(last)}</p>` : ''}${it.why ? `<p>${esc(L(it.why))}</p>` : ''}</div>
+        ${last.r === 'right' ? (last.full ? `<p>${T('정확한 철자', 'Full spelling')}: <b lang="es">${markAccents(last.full)}</b></p>` : '') : `<p class="ans" lang="es">${esc(it.show)}</p>`}${finWhy(last) ? `<p>${finWhy(last)}</p>` : ''}${it.why ? `<p>${esc(L(it.why))}</p>` : ''}</div>
       <div class="row end" style="margin-top:12px"><button type="button" class="primary" data-act="finnext">${T('다음', 'Next')}</button></div>`;
     return `<section class="panel">${head}
       <div class="toolbar">${back}<span class="muted">${esc(name)} · ${fin.n + 1} / ${total}</span></div>
       <span class="qlabel">${label}</span><div class="prompt finprompt"${it.en ? '' : ' lang="es"'}>${esc(it.p)}</div>${body}${fb}</section>`;
   }
 
+  // 숨긴 과정이 없을 때만 Spanish 1 / 2를 고름
+  const finWhich = c => db.settings.hideCourse ? '' : `<div class="seg fincourse">${[1, 2].map(n => `<button type="button" data-act="fincourse" data-v="${n}" aria-pressed="${n === c}">Spanish ${n}</button>`).join('')}</div>`;
+
   function viewFinal() {
     const c = finCourse(), head = `<h2>${T(`Spanish ${c} Q2 기말 대비`, `Spanish ${c} Q2 Final`)}</h2>`;
     if (fin) return viewFinalRun(head);
-    // 숨긴 과정이 없을 때만 Spanish 1 / 2를 고름
-    const which = db.settings.hideCourse ? '' : `<div class="seg fincourse">${[1, 2].map(n => `<button type="button" data-act="fincourse" data-v="${n}" aria-pressed="${n === c}">Spanish ${n}</button>`).join('')}</div>`;
     const seg = (v, label) => `<button type="button" data-act="finmode" data-v="${v}" aria-pressed="${finMode === v}">${label}</button>`;
-    const nav = `${which}${head}<p class="hint">${T('시험 범위: 2과, 3과, 4과', 'Covers Units 2, 3 and 4')}</p>
+    const nav = `${finWhich(c)}${head}<p class="hint">${T('시험 범위: 2과, 3과, 4과', 'Covers Units 2, 3 and 4')}</p>
       <div class="seg finnav">${seg('study', T('정리', 'Study'))}${seg('practice', T('연습', 'Practice'))}${seg('exam', T('모의고사', 'Practice final'))}</div>`;
     const bestOf = id => (db.settings.finalBest || {})[finKey(id)];
     const best = id => bestOf(id) == null ? '' : ` <span class="st ${bestOf(id) >= 80 ? 'done' : 'learn'}">${T('최고', 'Best')} ${bestOf(id)}%</span>`;
@@ -1521,6 +1544,139 @@
     return `<section class="panel">${nav}${whole}<div class="gunits">${units}${verbs}</div></section>`;
   }
 
+  /* ================= 기말 로드맵 (D-14 → 시험 날) ================= */
+  // 앞의 9일은 과마다 3일씩 단어와 문법을 섞고, 뒤의 5일은 전체 복습과 모의고사
+  const ROAD_LAST = [['verbs', 'mix-words'], ['mix-quiz', 'write'], ['exam1'], ['weak', 'mix-all'], ['exam2']];
+  const ROAD = {
+    1: [['w2-culture', 'w2-free'], ['w2-class', 'g2-verbs', 'g2-art'], ['g2-prep', 'g2-why'],
+      ['w3-geo', 'g3-be'], ['w3-map', 'g3-muy', 'g3-sup'], ['w3-weather', 'g3-ask'],
+      ['w4-clothes', 'g4-this', 'g4-shop'], ['w4-desc', 'g4-color', 'g4-pick'], ['w4-num', 'g4-price', 'g4-verbs']],
+    2: [['b2-life', 'b2-wins', 'b2-pret'], ['b2-film', 'b2-fue', 'b2-irr'], ['b2-when', 'b2-long'],
+      ['b3-looks', 'b3-desc', 'b3-dem'], ['b3-love', 'b3-alike', 'b3-caer'], ['b3-who', 'b3-poss'],
+      ['b4-home', 'b4-more', 'b4-same'], ['b4-rooms', 'b4-where'], ['b4-made', 'b4-like', 'b4-mine']]
+  };
+  const ROAD_TASKS = { // 과별 주제가 아닌 할 일: [이름, 설명, 시작할 연습]
+    verbs: [['동사 변화', 'Verb forms'], ['2~4과의 동사를 모두 섞어서 20문제', '20 questions with the verbs from all units'], 'verbs'],
+    'mix-words': [['전체 단어 복습', 'All vocab, mixed'], ['2~4과 단어 20문제', '20 words from Units 2–4'], 'mix-words'],
+    'mix-quiz': [['전체 문법 복습', 'All grammar, mixed'], ['2~4과 문법 20문제', '20 grammar questions from Units 2–4'], 'mix-quiz'],
+    write: [['직접 써 보기', 'Write your own'], ['질문에 스페인어로 답을 쓰고 예시와 비교한 뒤 동그라미를 누르세요.', 'Answer each question in Spanish, compare with the sample, then tap the circle.']],
+    exam1: [['모의고사 1', 'Practice final 1'], ['30문제. 끝나면 "틀린 것만 다시"도 해 보세요.', '30 questions. Use Retry missed when you finish.'], 'exam'],
+    weak: [['약한 주제 다시', 'Fix your weak topics'], ['80%보다 낮은 주제를 다시 연습한 뒤 동그라미를 누르세요.', 'Practice the topics below 80% again, then tap the circle.']],
+    'mix-all': [['전부 섞기', 'Everything, mixed'], ['단어와 문법을 섞어서 20문제', '20 questions, vocab and grammar together'], 'mix-all'],
+    exam2: [['모의고사 2', 'Practice final 2'], ['새로 섞은 30문제. 첫 점수와 비교해 보세요.', '30 fresh questions. Compare with your first score.'], 'exam']
+  };
+  const ROAD_LEN = 14;
+  const roadOpen = new Map(); // 눌러서 펼치거나 접은 날 (과정-D값 → 펼침)
+  let roadRun = null;         // 로드맵에서 시작한 할 일
+  const roadPlan = c => ROAD[c].concat(ROAD_LAST);
+  const roadSaved = () => (db.settings.road || {})[finCourse()] || null;
+  // 날짜를 아직 안 정했으면 오늘을 D-14로 봄
+  const roadNow = () => roadSaved() || { start: dayNo(), exam: dayNo() + ROAD_LEN, done: {} };
+  function roadEdit(change) { // 저장된 로드맵을 고침. 없으면 오늘이 D-14인 것으로 시작
+    const all = db.settings.road = db.settings.road || {}, c = finCourse();
+    change(all[c] = all[c] || roadNow());
+    save();
+  }
+  // D값 → 그날 할 일. 시험까지 14일이 안 되면 14일치를 남은 날에 나눠 담음
+  function roadDays(r, c) {
+    const n = Math.min(ROAD_LEN, Math.max(1, r.exam - r.start)), days = [];
+    roadPlan(c).forEach((tasks, i) => {
+      const d = n - Math.floor(i * n / ROAD_LEN), last = days[days.length - 1];
+      if (last && last.d === d) last.tasks.push(...tasks); else days.push({ d, tasks: tasks.slice() });
+    });
+    return days;
+  }
+  // 연습이나 모의고사를 끝까지 풀었을 때. 기말 탭에서 풀어도 같은 주제는 표시됨
+  function roadMark(pct) {
+    if (!roadSaved() && !roadRun) return;
+    const done = roadNow().done;
+    const key = roadRun || (fin.id !== 'exam' ? fin.id : done.exam1 == null ? 'exam1' : 'exam2');
+    if (!roadPlan(fin.c).some(t => t.includes(key))) return;
+    roadEdit(r => { r.done[key] = Math.max(+r.done[key] || 0, pct); });
+  }
+  const isoDay = n => new Date(n * 864e5).toISOString().slice(0, 10);
+  const dayText = n => new Date(n * 864e5).toLocaleDateString(db.settings.lang === 'en' ? 'en-US' : 'ko-KR', { timeZone: 'UTC', month: 'short', day: 'numeric', weekday: 'short' });
+  const roadD = d => d > 0 ? 'D-' + d : d === 0 ? 'D-Day' : 'D+' + -d;
+
+  function viewRoad() {
+    const c = finCourse(), head = `<h2>${T(`Spanish ${c} 기말 로드맵`, `Road to Final: Spanish ${c}`)}</h2>`;
+    if (fin) return viewFinalRun(head);
+    const saved = roadSaved(), r = roadNow(), left = r.exam - dayNo(), days = roadDays(r, c);
+    const isDone = k => r.done[k] != null;
+    const total = days.reduce((n, x) => n + x.tasks.length, 0), did = days.reduce((n, x) => n + x.tasks.filter(isDone).length, 0);
+    const late = days.filter(x => x.d > left).reduce((n, x) => n + x.tasks.filter(k => !isDone(k)).length, 0);
+    const part = id => finParts().find(p => p.id === id);
+    const unitOf = id => finData().units.find(u => u.parts.some(p => p.id === id)).u;
+    const pctText = k => typeof r.done[k] === 'number' ? ` <span class="st ${r.done[k] >= 80 ? 'done' : 'learn'}">${r.done[k]}%</span>` : '';
+    const go = (k, id) => `<button type="button" class="${isDone(k) ? '' : 'primary'}" data-act="roadgo" data-k="${k}" data-id="${id}">${isDone(k) ? T('다시 풀기', 'Again') : T('연습', 'Practice')}</button>`;
+    const task = k => {
+      const p = part(k), t = ROAD_TASKS[k], name = L(p ? p.name : t[0]);
+      let sub = p ? T(`${unitOf(k)}과 · ${p.words ? '단어' : '문법'} · ${partItems(p).length}문제`, `Unit ${unitOf(k)} · ${p.words ? 'Vocab' : 'Grammar'} · ${partItems(p).length} questions`) : L(t[1]), more = '';
+      if (k === 'write') more = finData().units.flatMap(u => u.write).map(w => `<details><summary>${esc(L(w[0]))}</summary><p lang="es">${T('예시', 'Sample')}: ${esc(w[1])}</p></details>`).join('');
+      if (k === 'weak') {
+        const best = db.settings.finalBest || {};
+        const low = finParts().map(x => ({ x, b: Math.max(best[x.id] ?? -1, typeof r.done[x.id] === 'number' ? r.done[x.id] : -1) })).filter(y => y.b >= 0 && y.b < 80).sort((a, b) => a.b - b.b).slice(0, 5);
+        more = low.length ? `<div class="gtopics">${low.map(y => `<button type="button" data-act="roadgo" data-k="${y.x.id}" data-id="${y.x.id}">${esc(L(y.x.name))} <span class="st learn">${y.b}%</span></button>`).join('')}</div>`
+          : `<p class="hint">${T('지금은 80%보다 낮은 주제가 없어요.', 'No topics below 80% right now.')}</p>`;
+      }
+      return `<li class="rdtask${isDone(k) ? ' done' : ''}">
+        <button type="button" class="rdcheck" data-act="roadcheck" data-k="${k}" aria-pressed="${isDone(k)}" aria-label="${esc(name)}: ${T('다 했어요', 'done')}">${isDone(k) ? '✓' : ''}</button>
+        <div class="rdbody"><b>${esc(name)}</b>${pctText(k)}<span class="mini">${esc(sub)}</span>${more}</div>
+        <div class="rdgo">${p ? `<button type="button" data-act="roadstudy" data-k="${k}">${T('정리', 'Study')}</button>${go(k, k)}` : t[2] ? go(k, t[2]) : ''}</div></li>`;
+    };
+    // 처음에는 오늘(없으면 아직 안 끝난 첫날)만 펼침
+    const first = days.find(x => x.d === left) || (left > days[0].d ? days[0] : null);
+    const list = days.map(x => {
+      const n = x.tasks.filter(k => !isDone(k)).length, id = c + '-' + x.d;
+      const state = !n ? 'done' : x.d === left ? 'now' : x.d > left ? 'late' : '';
+      const open = roadOpen.has(id) ? roadOpen.get(id) : x === first;
+      const units = [...new Set(x.tasks.map(k => part(k) ? unitOf(k) : 0))];
+      const title = units.every(Boolean) ? T(units.join(', ') + '과', (units.length > 1 ? 'Units ' : 'Unit ') + units.join(', '))
+        : x.tasks.length === 1 ? L(ROAD_TASKS[x.tasks[0]][0]) : units.some(Boolean) ? T('과별 정리 + 전체 복습', 'Units + full review') : T('전체 복습', 'Full review');
+      const note = !n ? T('끝!', 'Done') : x.d === left ? T(`오늘 · ${n}개 남음`, `Today · ${n} left`) : x.d > left ? T(`밀림 · ${n}개 남음`, `Catch up · ${n} left`) : T(`${n}개`, `${n} task${n === 1 ? '' : 's'}`);
+      return `<li class="rdday ${state}"><span class="rddot" aria-hidden="true">${!n ? '✓' : ''}</span>
+        <button type="button" class="gunit" data-act="roadday" data-v="${id}" aria-expanded="${open}"${x.d === left ? ' aria-current="date"' : ''}><span class="rdd">${roadD(x.d)}</span><span class="rdt"><span>${title}</span><span class="muted">${dayText(r.exam - x.d)}</span></span><span class="st rdn">${note}</span></button>
+        ${open ? `<ul class="rdtasks">${x.tasks.map(task).join('')}</ul>` : ''}</li>`;
+    }).join('');
+    const goal = `<li class="rdday goal${left === 0 ? ' now' : ''}"><span class="rddot" aria-hidden="true">★</span><div class="rdgoal"><b>D-Day · ${dayText(r.exam)}</b>
+      <p>${T('시험 날이에요. 새로운 것은 그만 보고, 헷갈리던 주제의 정리만 가볍게 보세요. ¡Buena suerte!', 'Test day. Skip anything new and take a light look at the notes for topics that gave you trouble. ¡Buena suerte!')}</p></div></li>`;
+    const msg = !saved ? T('시험 날짜를 확인하고 시작을 누르세요. 지금은 오늘을 D-14로 보고 있어요.', 'Check your test date, then press Start. For now, today counts as D-14.')
+      : left < 0 ? T('시험 날짜가 지났어요. 다음 시험이 있으면 날짜를 바꾸세요.', 'Your test date has passed. Change the date if you have another test.')
+      : did === total ? T('할 일을 모두 끝냈어요!', "You've finished every task!")
+      : left === 0 ? T('오늘이 시험 날이에요!', 'Today is the test!')
+      : late ? T(`밀린 할 일이 ${late}개 있어요. 오늘 것부터 하고 조금씩 따라잡으세요.`, `You have ${late} task${late === 1 ? '' : 's'} to catch up on. Do today's first, then catch up a little at a time.`)
+      : left > days[0].d ? T(`계획은 D-${days[0].d}부터예요. 먼저 시작해도 돼요.`, `The plan starts at D-${days[0].d}. You can start early.`)
+      : T('계획대로 가고 있어요.', "You're on track.");
+    return `<section class="panel">${finWhich(c)}${head}
+      <div class="rdtop"><strong class="rdbig">${roadD(left)}</strong><div class="rdbar"><p>${msg}</p><div class="prog" aria-hidden="true"><i style="width:${Math.round(did / total * 100)}%"></i></div><span class="mini">${T(`할 일 ${total}개 중 ${did}개 끝냄`, `${did} of ${total} tasks done`)}</span></div></div>
+      <div class="row rddate"><label for="rdDate">${T('시험 날짜', 'Test date')}</label><input type="date" id="rdDate" value="${isoDay(r.exam)}" min="${isoDay(dayNo())}">
+        <button type="button" class="${saved ? '' : 'primary'}" data-act="roaddate">${saved ? T('날짜 바꾸기', 'Change date') : T('시작', 'Start')}</button>${saved ? `<button type="button" data-act="roadreset">${T('처음부터', 'Start over')}</button>` : ''}</div>
+      <ol class="road">${list}${goal}</ol></section>`;
+  }
+  async function roadDate() {
+    const m = /^(\d{4})-(\d\d)-(\d\d)$/.exec($('#rdDate').value);
+    const exam = m ? Math.floor(Date.UTC(+m[1], m[2] - 1, +m[3]) / 864e5) : NaN;
+    if (!(exam >= dayNo())) return toast(T('오늘이나 그 뒤의 날짜를 골라 주세요', 'Pick today or a later date'));
+    const saved = roadSaved();
+    roadEdit(r => {
+      if (!saved || r.exam < dayNo()) r.start = dayNo(); // 지난 시험 뒤에 새로 정하면 오늘부터 다시 나눔
+      r.exam = exam;
+    });
+    roadOpen.clear(); render();
+    toast(saved ? T('시험 날짜를 바꿨어요', 'Test date changed') : T('로드맵을 시작했어요', 'Your road has started'));
+  }
+  async function roadReset() {
+    const c = finCourse();
+    const yes = await ask({
+      title: T('로드맵을 처음부터 할까요?', 'Start the road over?'),
+      msg: T(`Spanish ${c} 로드맵의 날짜와 체크 표시를 지워요. 기말 탭의 최고 점수는 남아요.`, `Clears the date and check marks on the Spanish ${c} road. Your best scores in the Final tab stay.`),
+      ok: T('처음부터', 'Start over'), danger: true
+    });
+    if (!yes || !db.settings.road) return;
+    delete db.settings.road[c];
+    save(); roadOpen.clear(); render();
+  }
+
   function render() {
     applyStatic();
     if (fin && fin.c !== finCourse()) fin = null; // 풀던 기말의 과정을 숨기면 그만둠
@@ -1537,6 +1693,7 @@
     else if (tab === 'import') html = viewImport();
     else if (tab === 'grammar') html = viewGrammar();
     else if (tab === 'final') html = viewFinal();
+    else if (tab === 'road') html = viewRoad();
     else if (!s) html = noSet();
     else if (!s.cards.length) html = `<section class="panel empty"><p>${T('이 단어장에는 카드가 없어요.', 'This set has no cards.')}</p></section>`;
     else if (tab === 'flash') html = rs ? viewReview() : viewFlash(s);
@@ -1993,7 +2150,7 @@
     }
     const R = rs.result;
     const title = !R ? '' : R.r === 'right' ? T('정답!', 'Correct!') : R.r === 'half' ? T('반만 앎 · 전체를 써 보세요', 'Half known · type the whole phrase')
-      : R.r === 'almost' ? (R.why === 'article' ? T('거의 맞음 · 관사를 확인하세요', 'Almost · check the article') : T('거의 맞음 · 악센트를 확인하세요', 'Almost · check the accents'))
+      : R.r === 'almost' ? T('거의 맞음 · 관사를 확인하세요', 'Almost · check the article')
       : R.input ? T('오답', 'Wrong') : T('정답은 이거예요', "Here's the answer");
     return `<section class="panel">${head}
       <span class="qlabel">${esFirst ? T('스페인어를 보고 뜻을 쓰세요', 'Write the meaning') : T('뜻을 보고 스페인어로 쓰세요', 'Write it in Spanish')}</span>
@@ -2001,7 +2158,7 @@
       <form id="rvForm" autocomplete="off"><input type="text" id="rvIn" class="finin"${bl} autocapitalize="off" autocorrect="off" spellcheck="false" aria-label="${T('답', 'Answer')}" value="${esc(R ? R.input : rs.input)}"${R ? ' disabled' : ''}>
         ${R ? '' : `${esFirst ? '<div style="height:12px"></div>' : `<div class="accents">${ACCENTS.map(ch => `<button type="button" data-act="rvacc" data-ch="${ch}" aria-label="${T(ch + ' 넣기', 'Insert ' + ch)}">${ch}</button>`).join('')}</div>`}
         <div class="row between"><button type="button" data-act="rvskip">${T('모르겠어요', "I don't know")}</button><button type="submit" class="primary">${T('확인', 'Check')}</button></div>`}</form>
-      ${R ? `<div class="fb ${R.r === 'half' ? 'almost' : R.r}"><h3>${title}</h3><p class="ans"${bl}>${esc(B)}</p>${R.input && norm(R.input) !== norm(B) ? `<p>${T('내 답', 'Your answer')}: <span${bl}>${esc(R.input)}</span></p>` : ''}
+      ${R ? `<div class="fb ${R.r === 'half' ? 'almost' : R.r}"><h3>${title}</h3><p class="ans"${bl}>${R.why === 'accent' ? markAccents(B) : esc(B)}</p>${R.input && norm(R.input) !== norm(B) ? `<p>${T('내 답', 'Your answer')}: <span${bl}>${esc(R.input)}</span></p>` : ''}
         <p class="mini">${T('다음 복습', 'Next review')}: ${ivText(c.rv ? c.rv.iv : 0)}</p></div>
         <div class="row end" style="margin-top:12px"><button type="button" class="primary" id="rvNext" data-act="rvnext">${T('다음 단어', 'Next word')}</button></div>` : ''}</section>`;
   }
@@ -2091,14 +2248,12 @@
     let fb = '';
     if (R) {
       const fixLine = R.fixes.length ? `<p class="mini">${T('고친 철자', 'Fixed')}: ${R.fixes.map(esc).join(', ')}</p>` : '';
-      if (R.r === 'right') fb = `<div class="fb right"><h3>${T('정답!', 'Correct!')}</h3><p class="ans"${aLang}>${esc(A)}</p>${fullLine}${fixLine}</div>`;
-      else if (R.r === 'almost' && R.why === 'article') fb = `<div class="fb almost"><h3>${T('거의 맞음 · 관사를 확인하세요', 'Almost · check the article')}</h3>
+      if (R.r === 'right') fb = `<div class="fb right"><h3>${T('정답!', 'Correct!')}</h3><p class="ans"${aLang}>${R.why === 'accent' ? markAccents(A) : esc(A)}</p>${fullLine}${fixLine}</div>`;
+      else if (R.r === 'almost') fb = `<div class="fb almost"><h3>${T('거의 맞음 · 관사를 확인하세요', 'Almost · check the article')}</h3>
           <p class="ans" lang="es">${esc(A)}</p><p>${mine}: <span lang="es">${esc(R.input)}</span></p>
           <p class="mini">${T('관사(el, la, un, una…)는 안 써도 되지만, 쓴다면 맞는 걸 써야 해요.', 'You can leave out the article (el, la, un, una…), but if you write one it has to be the right one.')}</p></div>`;
       else if (R.r === 'half') fb = `<div class="fb almost"><h3>${T('반만 앎 · 전체를 써 보세요', 'Half known · type the whole phrase')}</h3>
           <p class="ans"${aLang}>${esc(A)}</p><p>${mine}: <span${rev ? '' : ' lang="es"'}>${esc(R.input)}</span></p></div>`;
-      else if (R.r === 'almost') fb = `<div class="fb almost"><h3>${T('거의 맞음 · 악센트를 확인하세요', 'Almost · check the accents')}</h3>
-          <p class="ans" lang="es">${markAccents(A)}</p><p>${mine}: <span lang="es">${esc(R.input)}</span></p></div>`;
       else fb = `<div class="fb wrong"><h3>${R.input ? T('오답', 'Wrong') : T('정답은 이거예요', "Here's the answer")}</h3>
           <p class="ans"${aLang}>${esc(A)}</p>${R.input ? `<p>${mine}: <span${rev ? '' : ' lang="es"'}>${esc(R.input)}</span></p>` : ''}</div>`;
       fb += `<div class="row end" style="margin-top:12px"><button type="button" class="primary" id="nextBtn" data-act="tnext">${T('다음 문제', 'Next question')}</button></div>`;
@@ -2367,7 +2522,7 @@
         tab = b.dataset.tab === 'quiz' ? (db.settings.quiz || 'choice') : b.dataset.tab;
         if (QUIZ.includes(tab)) db.settings.quiz = tab;
         if ($('#menu').open) $('#menu').close();
-        db.settings.tab = tab; game = null; gram = null; fin = null; rs = null; save(); render(); window.scrollTo(0, 0); break;
+        db.settings.tab = tab; game = null; gram = null; fin = null; roadRun = null; rs = null; save(); render(); window.scrollTo(0, 0); break;
       case 'menu': if ($('#menu').showModal) $('#menu').showModal(); else $('#menu').setAttribute('open', ''); break;
       case 'menuclose': $('#menu').close(); break;
       case 'gtile': gameTap(+b.dataset.i); break;
@@ -2404,7 +2559,39 @@
       case 'finretry':
         if (fin) { fin = { c: fin.c, id: fin.id, items: shuffle(fin.log.filter(x => x.r !== 'right').map(x => x.it)), n: 0, log: [], answered: false, input: '', retry: true }; render(); window.scrollTo(0, 0); }
         break;
-      case 'finback': fin = null; render(); break;
+      case 'finback': fin = null; roadRun = null; render(); if (tab === 'road') window.scrollTo(0, 0); break;
+      case 'roadday': {
+        const id = b.dataset.v;
+        roadOpen.set(id, b.getAttribute('aria-expanded') !== 'true');
+        render();
+        document.querySelector(`[data-act="roadday"][data-v="${id}"]`).focus({ preventScroll: true });
+        break;
+      }
+      case 'roadcheck': {
+        const k = b.dataset.k;
+        roadEdit(r => { if (r.done[k] == null) r.done[k] = true; else delete r.done[k]; });
+        render();
+        const again = document.querySelector(`[data-act="roadcheck"][data-k="${k}"]`);
+        if (again) again.focus({ preventScroll: true });
+        break;
+      }
+      case 'roadgo': {
+        roadRun = b.dataset.k;
+        startFinal(b.dataset.id); render(); window.scrollTo(0, 0);
+        const i = $('#finIn'); if (i) i.focus({ preventScroll: true });
+        break;
+      }
+      case 'roadstudy': { // 기말 탭의 정리에서 그 주제를 펼쳐서 보여 줌
+        const k = b.dataset.k, u = finData().units.find(x => x.parts.some(p => p.id === k));
+        tab = db.settings.tab = 'final'; finMode = 'study';
+        finOpen.add('study' + finCourse() + '-' + u.u); finOpen.add(k);
+        save(); render();
+        const el = document.querySelector(`[data-act="fintoggle"][data-v="${k}"]`);
+        if (el) { el.scrollIntoView({ block: 'start' }); el.focus({ preventScroll: true }); }
+        break;
+      }
+      case 'roaddate': roadDate(); break;
+      case 'roadreset': roadReset(); break;
       case 'finpick': finAnswer('', +b.dataset.i); break;
       case 'finskip': finAnswer('', null); break;
       case 'finnext': finNext(); break;

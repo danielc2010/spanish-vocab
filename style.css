@@ -468,6 +468,55 @@ dialog p:empty { display: none; }
 /* ===== 기말 대비 ===== */
 .finnav { display: flex; }
 .fincourse { margin-bottom: 14px; }
+.finpart { scroll-margin-top: 76px; }
+
+/* 기말 로드맵 */
+#roadTab { white-space: pre; }
+@media (max-width: 600px) { #roadTab .wide { display: none; } }
+.rdtop { display: flex; gap: 18px; align-items: center; margin: 12px 0 14px; }
+.rdbig { font-size: 44px; line-height: 1; font-weight: 900; color: var(--red-ink); white-space: nowrap; }
+.rdbar { flex: 1; min-width: 0; }
+.rdbar p { margin: 0 0 8px; }
+.rddate { margin-bottom: 18px; }
+.rddate label { font-weight: 700; }
+.rddate input { min-height: 44px; padding: 0 10px; font-size: 16px; border: 1.5px solid var(--line); border-radius: 10px; background: var(--bg); }
+.road { list-style: none; margin: 0; padding: 0; }
+.rdday { position: relative; padding: 0 0 12px 38px; }
+.rdday::before { content: ''; position: absolute; left: 13px; top: 24px; bottom: -24px; width: 3px; background: var(--line); }
+.rdday.done::before { background: var(--good); }
+.rdday.goal::before { display: none; }
+.rddot { position: absolute; left: 3px; top: 13px; z-index: 1; width: 23px; height: 23px; display: grid; place-items: center; border: 3px solid var(--line); border-radius: 50%; background: var(--bg); font-size: 12px; font-weight: 900; }
+.rdday.done .rddot { border-color: var(--good); color: var(--good); }
+.rdday.now .rddot { border-color: var(--red); background: var(--red); color: #fff; }
+.rdday.late .rddot { border-color: var(--warn); }
+.rdday.goal .rddot { border-color: var(--gold); color: var(--warn); }
+.rdday.goal.now .rddot { color: #fff; }
+.rdday.now > .gunit { border-color: var(--red); }
+.rdd { min-width: 46px; font-variant-numeric: tabular-nums; }
+.rdt { display: grid; flex: 1; min-width: 0; }
+.rdday .gunit { padding-top: 6px; padding-bottom: 6px; }
+.rdday .gunit::after { margin-left: 0; }
+.rdn { color: var(--mute); }
+.rdday.done .rdn { color: var(--good); }
+.rdday.now .rdn { color: var(--red-ink); }
+.rdday.late .rdn { color: var(--warn); }
+.rdtasks { list-style: none; margin: 8px 0 4px; padding: 0; display: grid; gap: 8px; }
+.rdtask { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; padding: 10px 12px; border-radius: 12px; background: var(--soft); }
+.rdcheck { flex: none; width: 44px; min-height: 44px; padding: 0; border: 2px solid var(--mute); border-radius: 50%; background: var(--bg); font-weight: 900; }
+.rdtask.done .rdcheck { border-color: var(--good); color: var(--good); }
+.rdbody { flex: 1 1 180px; min-width: 0; }
+.rdbody > .mini { display: block; }
+.rdbody details { margin-top: 8px; }
+.rdbody summary { cursor: pointer; }
+.rdbody .gtopics { margin-left: 0; }
+.rdgo { display: flex; gap: 8px; margin-left: auto; }
+.rdgoal { padding: 12px 16px; border: 1.5px solid var(--gold); border-radius: 12px; }
+.rdgoal p { margin: 4px 0 0; }
+@media (max-width: 480px) {
+  .rdday .gunit { gap: 8px; padding-left: 12px; padding-right: 12px; }
+  .rdday .rdn { white-space: normal; text-align: right; max-width: 76px; }
+  .rdbody { flex-basis: 120px; }
+}
 
 .finwhole { margin-top: 18px; }
 .finwhole .gtopics { margin-bottom: 18px; }
