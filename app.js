@@ -1566,13 +1566,14 @@
     exam2: [['모의고사 2', 'Practice final 2'], ['새로 섞은 30문제. 첫 점수와 비교해 보세요.', '30 fresh questions. Compare with your first score.'], 'exam']
   };
   const ROAD_LEN = 14;
+  const ROAD_EXAM = Date.UTC(2027, 0, 11) / 864e5; // 시험 날: 2027년 1월 11일 (고정)
   const roadOpen = new Map(); // 눌러서 펼치거나 접은 날 (과정-D값 → 펼침)
   let roadRun = null;         // 로드맵에서 시작한 할 일
   const roadPlan = c => ROAD[c].concat(ROAD_LAST);
   const roadSaved = () => (db.settings.road || {})[finCourse()] || null;
-  // 날짜를 아직 안 정했으면 오늘을 D-14로 봄
-  const roadNow = () => roadSaved() || { start: dayNo(), exam: dayNo() + ROAD_LEN, done: {} };
-  function roadEdit(change) { // 저장된 로드맵을 고침. 없으면 오늘이 D-14인 것으로 시작
+  // 시작한 날부터 시험까지 할 일을 나눔. 시작 전에는 오늘부터, 시험 날부터는 원래의 14일 계획
+  const roadNow = () => ({ start: dayNo() < ROAD_EXAM ? dayNo() : ROAD_EXAM - ROAD_LEN, done: {}, ...roadSaved(), exam: ROAD_EXAM });
+  function roadEdit(change) { // 저장된 로드맵을 고침. 없으면 오늘부터 시작
     const all = db.settings.road = db.settings.road || {}, c = finCourse();
     change(all[c] = all[c] || roadNow());
     save();
@@ -1588,13 +1589,11 @@
   }
   // 연습이나 모의고사를 끝까지 풀었을 때. 기말 탭에서 풀어도 같은 주제는 표시됨
   function roadMark(pct) {
-    if (!roadSaved() && !roadRun) return;
     const done = roadNow().done;
     const key = roadRun || (fin.id !== 'exam' ? fin.id : done.exam1 == null ? 'exam1' : 'exam2');
     if (!roadPlan(fin.c).some(t => t.includes(key))) return;
     roadEdit(r => { r.done[key] = Math.max(+r.done[key] || 0, pct); });
   }
-  const isoDay = n => new Date(n * 864e5).toISOString().slice(0, 10);
   const dayText = n => new Date(n * 864e5).toLocaleDateString(db.settings.lang === 'en' ? 'en-US' : 'ko-KR', { timeZone: 'UTC', month: 'short', day: 'numeric', weekday: 'short' });
   const roadD = d => d > 0 ? 'D-' + d : d === 0 ? 'D-Day' : 'D+' + -d;
 
@@ -1640,36 +1639,23 @@
     }).join('');
     const goal = `<li class="rdday goal${left === 0 ? ' now' : ''}"><span class="rddot" aria-hidden="true">★</span><div class="rdgoal"><b>D-Day · ${dayText(r.exam)}</b>
       <p>${T('시험 날이에요. 새로운 것은 그만 보고, 헷갈리던 주제의 정리만 가볍게 보세요. ¡Buena suerte!', 'Test day. Skip anything new and take a light look at the notes for topics that gave you trouble. ¡Buena suerte!')}</p></div></li>`;
-    const msg = !saved ? T('시험 날짜를 확인하고 시작을 누르세요. 지금은 오늘을 D-14로 보고 있어요.', 'Check your test date, then press Start. For now, today counts as D-14.')
-      : left < 0 ? T('시험 날짜가 지났어요. 다음 시험이 있으면 날짜를 바꾸세요.', 'Your test date has passed. Change the date if you have another test.')
+    const msg = left < 0 ? T('기말고사가 끝났어요. 수고했어요!', 'The final is over. Nice work!')
       : did === total ? T('할 일을 모두 끝냈어요!', "You've finished every task!")
       : left === 0 ? T('오늘이 시험 날이에요!', 'Today is the test!')
       : late ? T(`밀린 할 일이 ${late}개 있어요. 오늘 것부터 하고 조금씩 따라잡으세요.`, `You have ${late} task${late === 1 ? '' : 's'} to catch up on. Do today's first, then catch up a little at a time.`)
+      : !saved ? T('오늘 할 일부터 하나씩 해 보세요. 남은 날에 맞춰 나눠 두었어요.', "Start with today's tasks. The plan is spread over the days you have left.")
       : left > days[0].d ? T(`계획은 D-${days[0].d}부터예요. 먼저 시작해도 돼요.`, `The plan starts at D-${days[0].d}. You can start early.`)
       : T('계획대로 가고 있어요.', "You're on track.");
     return `<section class="panel">${finWhich(c)}${head}
       <div class="rdtop"><strong class="rdbig">${roadD(left)}</strong><div class="rdbar"><p>${msg}</p><div class="prog" aria-hidden="true"><i style="width:${Math.round(did / total * 100)}%"></i></div><span class="mini">${T(`할 일 ${total}개 중 ${did}개 끝냄`, `${did} of ${total} tasks done`)}</span></div></div>
-      <div class="row rddate"><label for="rdDate">${T('시험 날짜', 'Test date')}</label><input type="date" id="rdDate" value="${isoDay(r.exam)}" min="${isoDay(dayNo())}">
-        <button type="button" class="${saved ? '' : 'primary'}" data-act="roaddate">${saved ? T('날짜 바꾸기', 'Change date') : T('시작', 'Start')}</button>${saved ? `<button type="button" data-act="roadreset">${T('처음부터', 'Start over')}</button>` : ''}</div>
+      <div class="row rddate"><span><b>${T('시험 날짜', 'Test date')}</b> ${dayText(r.exam)}</span>${saved ? `<button type="button" data-act="roadreset">${T('처음부터', 'Start over')}</button>` : ''}</div>
       <ol class="road">${list}${goal}</ol></section>`;
-  }
-  async function roadDate() {
-    const m = /^(\d{4})-(\d\d)-(\d\d)$/.exec($('#rdDate').value);
-    const exam = m ? Math.floor(Date.UTC(+m[1], m[2] - 1, +m[3]) / 864e5) : NaN;
-    if (!(exam >= dayNo())) return toast(T('오늘이나 그 뒤의 날짜를 골라 주세요', 'Pick today or a later date'));
-    const saved = roadSaved();
-    roadEdit(r => {
-      if (!saved || r.exam < dayNo()) r.start = dayNo(); // 지난 시험 뒤에 새로 정하면 오늘부터 다시 나눔
-      r.exam = exam;
-    });
-    roadOpen.clear(); render();
-    toast(saved ? T('시험 날짜를 바꿨어요', 'Test date changed') : T('로드맵을 시작했어요', 'Your road has started'));
   }
   async function roadReset() {
     const c = finCourse();
     const yes = await ask({
       title: T('로드맵을 처음부터 할까요?', 'Start the road over?'),
-      msg: T(`Spanish ${c} 로드맵의 날짜와 체크 표시를 지워요. 기말 탭의 최고 점수는 남아요.`, `Clears the date and check marks on the Spanish ${c} road. Your best scores in the Final tab stay.`),
+      msg: T(`Spanish ${c} 로드맵의 체크 표시를 지우고 남은 날에 맞춰 다시 나눠요. 기말 탭의 최고 점수는 남아요.`, `Clears the check marks on the Spanish ${c} road and spreads the plan over the days left. Your best scores in the Final tab stay.`),
       ok: T('처음부터', 'Start over'), danger: true
     });
     if (!yes || !db.settings.road) return;
@@ -2590,7 +2576,6 @@
         if (el) { el.scrollIntoView({ block: 'start' }); el.focus({ preventScroll: true }); }
         break;
       }
-      case 'roaddate': roadDate(); break;
       case 'roadreset': roadReset(); break;
       case 'finpick': finAnswer('', +b.dataset.i); break;
       case 'finskip': finAnswer('', null); break;
