@@ -474,6 +474,15 @@
       (c.term.match(WORD_RE) || []).forEach(addMine);
       variants(c.term).forEach(v => (v.match(WORD_RE) || []).forEach(addMine));
     }));
+    // 기말 문제의 정답도 넣음 (맞는 답에 밑줄이 안 생기게). vos 형태는 문제에 안 나와서 뺌
+    const addFinal = es => finForms(es).forEach(f => (f.match(WORD_RE) || []).forEach(addWord));
+    [window.FINAL, window.FINAL2].filter(Boolean).forEach(f => {
+      f.units.forEach(u => u.parts.forEach(p => {
+        (p.words || []).forEach(w => addFinal(w.split('|')[0]));
+        (p.quiz || []).forEach(q => { if (typeof q[1] === 'string') q[1].split('|').forEach(addFinal); });
+      }));
+      Object.values(f.verbs).forEach(v => f.persons.forEach((who, i) => { if (who !== 'vos') addFinal(v[i + 1]); }));
+    });
     // 철자 추천용 단어 목록: 악센트 뗀 철자 → 올바른 형태들
     VOCAB = [];
     PLAIN.forEach(w => { if (w.length > 1) VOCAB.push([w, w]); });
@@ -483,6 +492,12 @@
     VOCAB.forEach(([k]) => { if (k.length > 2) inflect(k).forEach(x => KNOWN.add(x)); });
   }
   let VOCAB = [];
+  function finForms(full) { // rojo/a, doscientos/as, estar casado/a → 쓸 수 있는 형태들
+    return full.split(' / ').flatMap(x => {
+      const m = /^(.*\S)\/(a|as)$/.exec(x);
+      return m ? [m[1], m[1].replace(/os?$/, '') + m[2]] : [x];
+    });
+  }
 
   // 두 철자가 몇 글자 다른지 (바꿈·빠짐·더함·옆 글자 뒤바뀜). max를 넘으면 일찍 멈춤
   function editDist(a, b, max) {
@@ -1355,7 +1370,7 @@
   const FINALS = { 1: window.FINAL, 2: window.FINAL2 };
   // 전체 복습: 모든 과의 문제를 섞어 20개씩. 맞힌 문제는 전부 끝날 때까지 다시 안 나옴 (db.settings.finSeen에 문제 번호 저장)
   const MIX = { 'mix-all': ['전부 섞기', 'Everything'], 'mix-words': ['단어만', 'Vocab only'], 'mix-quiz': ['문법만', 'Grammar only'] };
-  const MIX_N = 20;
+  const MIX_N = 20, EXAM_N = 30;
   let finPick = 1; // 둘 다 보일 때 고른 과정
   const finCourse = () => db.settings.hideCourse ? 3 - db.settings.hideCourse : finPick;
   const finData = () => FINALS[finCourse()];
@@ -1366,6 +1381,14 @@
   const L = x => Array.isArray(x) ? T(x[0], x[1]) : x;
   const rich = x => esc(L(x)).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>');
   const finParts = () => finData().units.flatMap(u => u.parts);
+  // 건너뛴 주제는 전체 복습, 모의고사, 로드맵에서 빠짐 (db.settings.finSkip = { 주제: true })
+  const finSkipped = id => !!(db.settings.finSkip || {})[finKey(id)];
+  const finLive = () => finParts().filter(p => !finSkipped(p.id));
+  function finSkipSet(ids, on) {
+    const all = db.settings.finSkip = db.settings.finSkip || {};
+    ids.forEach(id => { if (on) all[finKey(id)] = true; else delete all[finKey(id)]; });
+    save(); render();
+  }
   const wordItem = w => { const [es, en] = w.split('|'); return { p: en, en: true, a: es.split(' / '), show: es }; };
   const quizItem = q => Array.isArray(q[1])
     ? { p: q[0], o: q[1], i: q[2], show: q[1][q[2]], why: [q[3], q[4]] }
@@ -1376,21 +1399,28 @@
     return Object.keys(verbs).flatMap(v => persons.map((who, i) => ({ who, i })).filter(x => x.who !== 'vos')
       .map(x => ({ p: x.who + ' · ' + v, a: [verbs[v][x.i + 1]], show: verbs[v][x.i + 1], why: [v + ' = ' + verbs[v][0], v + ' = ' + verbs[v][0]] })));
   }
-  const mixPool = id => finParts().filter(p => id === 'mix-all' || (id === 'mix-words' ? p.words : p.quiz))
+  const mixPool = id => finLive().filter(p => id === 'mix-all' || (id === 'mix-words' ? p.words : p.quiz))
     .flatMap(p => partItems(p).map((x, i) => Object.assign(x, { k: p.id + '#' + i })));
   const mixSeen = id => (db.settings.finSeen || {})[finKey(id)] || [];
   const mixLeft = id => { const seen = new Set(mixSeen(id)); return mixPool(id).filter(x => !seen.has(x.k)); };
   function startFinal(id) {
     let items;
     if (MIX[id]) {
-      if (!mixLeft(id).length && db.settings.finSeen) delete db.settings.finSeen[finKey(id)]; // 다 맞혔으면 처음부터
+      if (!mixLeft(id).length && db.settings.finSeen) { // 다 맞혔으면 처음부터 (건너뛴 주제의 기록은 남김)
+        const pool = new Set(mixPool(id).map(x => x.k));
+        db.settings.finSeen[finKey(id)] = mixSeen(id).filter(k => !pool.has(k));
+      }
       items = shuffle(mixLeft(id)).slice(0, MIX_N);
     } else if (id === 'verbs') items = shuffle(verbItems()).slice(0, 20);
-    else if (id === 'exam') { // 과마다 단어 4문제 + 문법 6문제
-      items = finData().units.flatMap(u => {
-        const from = (k, n) => shuffle(u.parts.filter(p => p[k]).flatMap(partItems)).slice(0, n);
-        return shuffle(from('words', 4).concat(from('quiz', 6)));
-      });
+    else if (id === 'exam') { // 단어 12문제 + 문법 18문제를 과마다 똑같이. 건너뛴 주제가 있으면 남은 것으로 채움
+      const live = finData().units.map(u => u.parts.filter(p => !finSkipped(p.id)));
+      const pools = k => live.map(ps => shuffle(ps.filter(p => p[k]).flatMap(partItems)));
+      const words = pools('words'), quiz = pools('quiz'), size = a => a.reduce((n, x) => n + x.length, 0);
+      const W = size(words), Q = size(quiz), q = Math.min(EXAM_N - Math.min(12, W), Q), w = Math.min(EXAM_N - q, W);
+      const out = live.map(() => []);
+      const deal = (from, n) => { for (let i = 0; n > 0; i = (i + 1) % from.length) if (from[i].length) { out[i].push(from[i].pop()); n--; } };
+      deal(words, w); deal(quiz, q);
+      items = out.flatMap(x => shuffle(x));
     } else {
       const part = finParts().find(p => p.id === id);
       if (!part) return;
@@ -1402,10 +1432,7 @@
   function finGrade(input, answers, vocab) {
     const x = norm(input);
     if (!x) return { r: 'wrong' };
-    const forms = answers.flatMap(full => {
-      const m = /^(.*\S)\/(a|as)$/.exec(full); // rojo/a, doscientos/as, estar casado/a
-      return (m ? [full, m[1], m[1].replace(/os?$/, '') + m[2]] : [full]).map(f => ({ f: norm(f), full }));
-    });
+    const forms = answers.flatMap(full => [full, ...finForms(full)].map(f => ({ f: norm(f), full })));
     if (forms.some(y => y.f === x)) return { r: 'right' };
     const near = forms.filter(y => strip(y.f) === strip(x) || (plain(x) && plain(y.f) === plain(x)));
     const ok = near.find(y => artsIn(x).every(a => artsIn(y.f).includes(a)));
@@ -1431,7 +1458,7 @@
   }
   function finNext() {
     if (!fin) return;
-    fin.n++; fin.answered = false;
+    fin.n++; fin.answered = false; fin.input = ''; fin.fixes = []; fin.ignored = [];
     if (fin.n >= fin.items.length && !fin.retry && !MIX[fin.id]) {
       const best = db.settings.finalBest = db.settings.finalBest || {};
       best[finKey(fin.id)] = Math.max(best[finKey(fin.id)] || 0, Math.round(finScore() / fin.items.length * 100));
@@ -1445,7 +1472,7 @@
   }
   const finWhy = x => x.why === 'article' ? T('관사가 달라요. 관사는 안 써도 되지만, 쓴다면 맞는 걸 써야 해요.', 'Wrong article. You can leave it out, but if you write one it has to be the right one.') : '';
 
-  const mixProgress = id => { const n = mixPool(id).length, done = n - mixLeft(id).length; return T(`${n}문제 중 ${done}개 맞힘`, `${done} of ${n} done`); };
+  const mixProgress = id => { const n = mixPool(id).length; if (!n) return T('건너뜀', 'Skipped'); const done = n - mixLeft(id).length; return T(`${n}문제 중 ${done}개 맞힘`, `${done} of ${n} done`); };
 
   function finName() { // [한국어, 영어]
     const part = finParts().find(p => p.id === fin.id), mix = MIX[fin.id];
@@ -1495,9 +1522,9 @@
     const label = L(finAsk(it));
     const body = it.o
       ? `<div class="gopts">${it.o.map((o, i) => `<button type="button" lang="es" data-act="finpick" data-i="${i}" class="${last && i === it.i ? 'ok' : last && i === last.choice ? 'no' : ''}"${last ? ' disabled' : ''}>${esc(o)}</button>`).join('')}</div>`
-      : `<form id="finForm" autocomplete="off"><input type="text" id="finIn" class="finin" lang="es" autocapitalize="off" autocorrect="off" spellcheck="false" aria-label="${T('답', 'Answer')}" value="${last ? esc(last.input) : ''}"${last ? ' disabled' : ''}>
-        ${last ? '' : `<div class="accents">${ACCENTS.map(ch => `<button type="button" data-act="finacc" data-ch="${ch}" aria-label="${T(ch + ' 넣기', 'Insert ' + ch)}">${ch}</button>`).join('')}</div>
-        <div class="row between"><button type="button" data-act="finskip">${T('모르겠어요', "I don't know")}</button><button type="submit" class="primary">${T('확인', 'Check')}</button></div>`}</form>`;
+      : `<form id="finForm" autocomplete="off">${spellBox(`<input type="text" id="finIn" class="finin" lang="es" autocapitalize="off" autocorrect="off" spellcheck="false" aria-label="${T('답', 'Answer')}" value="${esc(last ? last.input : fin.input)}"${last ? ' disabled' : ''}>`)}
+        ${last ? '' : `<div class="accents">${ACCENTS.map(ch => `<button type="button" data-act="acc" data-ch="${ch}" aria-label="${T(ch + ' 넣기', 'Insert ' + ch)}">${ch}</button>`).join('')}</div>
+        <div class="row between"><button type="button" data-act="finskip">${T('모르겠어요', "I don't know")}</button><button type="submit" class="primary">${T('확인', 'Check')}</button></div>`}</form>${last ? '' : spellFoot()}`;
     const fb = !last ? '' : `<div class="fb ${last.r}"><h3>${last.r === 'right' ? T('정답!', 'Correct!') : last.r === 'almost' ? T('거의 맞음', 'Almost') : T('오답', 'Wrong')}</h3>
         ${last.r === 'right' ? (last.full ? `<p>${T('정확한 철자', 'Full spelling')}: <b lang="es">${markAccents(last.full)}</b></p>` : '') : `<p class="ans" lang="es">${esc(it.show)}</p>`}${finWhy(last) ? `<p>${finWhy(last)}</p>` : ''}${it.why ? `<p>${esc(L(it.why))}</p>` : ''}</div>
       <div class="row end" style="margin-top:12px"><button type="button" class="primary" data-act="finnext">${T('다음', 'Next')}</button></div>`;
@@ -1518,6 +1545,9 @@
     const bestOf = id => (db.settings.finalBest || {})[finKey(id)];
     const best = id => bestOf(id) == null ? '' : ` <span class="st ${bestOf(id) >= 80 ? 'done' : 'learn'}">${T('최고', 'Best')} ${bestOf(id)}%</span>`;
     if (finMode === 'exam') {
+      const n = Math.min(EXAM_N, mixPool('mix-all').length), some = finLive().length < finParts().length;
+      if (some) return `<section class="panel">${nav}<p style="margin-top:16px">${n ? T(`${n}문제: 건너뛴 주제를 빼고 매번 새로 섞여 나와요. 채점은 다 푼 뒤에 해요.`, `${n} question${n === 1 ? '' : 's'} from the sections you haven't skipped, mixed fresh every time. You see your score and mistakes at the end.`) : T('모든 주제를 건너뛰었어요. 연습에서 하나 이상 되돌리세요.', 'You skipped every section. Bring at least one back under Practice.')}</p>
+        <div class="row"><button type="button" class="primary" data-act="finstart" data-k="exam"${n ? '' : ' disabled'}>${T('시작', 'Start')}</button>${best('exam')}</div></section>`;
       return `<section class="panel">${nav}<p style="margin-top:16px">${T('30문제: 과마다 단어 4개와 문법 6개가 매번 새로 섞여 나와요. 채점은 다 푼 뒤에 해요.', '30 questions: 4 vocab and 6 grammar from each unit, mixed fresh every time. You see your score and mistakes at the end.')}</p>
         <div class="row"><button type="button" class="primary" data-act="finstart" data-k="exam">${T('시작', 'Start')}</button>${best('exam')}</div></section>`;
     }
@@ -1526,22 +1556,29 @@
       ${p.words ? `<label class="switch"><input type="checkbox" data-fincover> ${T('스페인어 가리기 (누르면 보여요)', 'Cover the Spanish (tap to peek)')}</label>
         <div class="finwords">${p.words.map(w => { const [es, en] = w.split('|'); return `<div><button type="button" class="peek" lang="es" data-act="finpeek">${esc(es)}</button><span>${esc(en)}</span></div>`; }).join('')}</div>` : ''}
       <button type="button" class="primary" data-act="finstart" data-k="${p.id}">${T('이 주제 연습하기', 'Practice this topic')}</button></div>`;
+    // 주제 한 줄: 다 한 표시(로드맵과 같은 체크) + 주제 + 건너뛰기
+    const done = roadNow().done, isDone = id => done[id] != null;
+    const row = (id, name, button) => { const off = finSkipped(id); return `<div class="fsec${off ? ' off' : isDone(id) ? ' done' : ''}">
+        <button type="button" class="rdcheck" data-act="roadcheck" data-k="${id}" aria-pressed="${isDone(id)}" aria-label="${esc(name)}: ${T('다 했어요', 'done')}">${isDone(id) ? '✓' : ''}</button>${button}
+        <button type="button" class="fskip" data-act="finsec" data-v="${id}" aria-label="${esc(name)}: ${off ? T('되돌리기', 'Bring back') : T('건너뛰기', 'Skip')}">${off ? T('되돌리기', 'Bring back') : T('건너뛰기', 'Skip')}</button></div>`; };
     const units = finData().units.map(u => {
+      const live = u.parts.filter(p => !finSkipped(p.id));
       const uid = finMode + c + '-' + u.u, open = finOpen.has(uid);
       const list = u.parts.map(p => {
-        if (finMode === 'practice') return `<button type="button" data-act="finstart" data-k="${p.id}">${esc(L(p.name))} <span class="muted">${partItems(p).length}</span>${best(p.id)}</button>`;
+        if (finMode === 'practice') return row(p.id, L(p.name), `<button type="button" data-act="finstart" data-k="${p.id}">${esc(L(p.name))} <span class="muted">${partItems(p).length}</span>${best(p.id)}</button>`);
         const on = finOpen.has(p.id);
-        return `<div><button type="button" class="gunit finpart" data-act="fintoggle" data-v="${p.id}" aria-expanded="${on}"><span>${esc(L(p.name))}</span></button>${on ? study(p) : ''}</div>`;
+        return `<div>${row(p.id, L(p.name), `<button type="button" class="gunit finpart" data-act="fintoggle" data-v="${p.id}" aria-expanded="${on}"><span>${esc(L(p.name))}</span></button>`)}${on ? study(p) : ''}</div>`;
       }).join('');
       const write = finMode === 'practice' ? `<div class="finbody"><b>${T('직접 써 보기', 'Write your own')}</b>${u.write.map(w => `<details><summary>${esc(L(w[0]))}</summary><p lang="es">${T('예시', 'Sample')}: ${esc(w[1])}</p></details>`).join('')}</div>` : '';
-      return `<div><button type="button" class="gunit" data-act="fintoggle" data-v="${uid}" aria-expanded="${open}"><span>${T(u.u + '과', 'Unit ' + u.u)}</span><span class="muted fintitle" lang="es">${esc(u.title)}</span></button>${open ? `<div class="gtopics">${list}${write}</div>` : ''}</div>`;
+      return `<div><button type="button" class="gunit" data-act="fintoggle" data-v="${uid}" aria-expanded="${open}"><span>${T(u.u + '과', 'Unit ' + u.u)}</span><span class="muted fintitle" lang="es">${esc(u.title)}</span><span class="st fincount">${live.length ? `✓ ${live.filter(p => isDone(p.id)).length}/${live.length}` : T('건너뜀', 'Skipped')}</span></button>${open ? `<div class="gtopics">${list}<button type="button" class="link funit" data-act="finsecunit" data-v="${u.u}">${live.length ? T(`${u.u}과 전체 건너뛰기`, `Skip all of Unit ${u.u}`) : T(`${u.u}과 전체 되돌리기`, `Bring back all of Unit ${u.u}`)}</button>${write}</div>` : ''}</div>`;
     }).join('');
-    const verbs = finMode === 'practice' ? `<div class="gtopics finverbs"><button type="button" data-act="finstart" data-k="verbs">${T('동사 변화 (2~4과 전체)', 'Verb forms (all units)')} <span class="muted">20</span>${best('verbs')}</button></div>` : '';
+    const verbs = finMode === 'practice' ? `<div class="gtopics finverbs">${row('verbs', T('동사 변화', 'Verb forms'), `<button type="button" data-act="finstart" data-k="verbs">${T('동사 변화 (2~4과 전체)', 'Verb forms (all units)')} <span class="muted">20</span>${best('verbs')}</button>`)}</div>` : '';
     const whole = finMode !== 'practice' ? '' : `<div class="finwhole"><b>${T('전체 복습 · 2~4과', 'Whole review · Units 2–4')}</b>
       <p class="hint">${T('모든 과를 섞어서 20문제씩 나와요. 맞힌 문제는 빠지고, 틀린 문제는 다시 나와요.', 'All units mixed, 20 questions at a time. Questions you get right are done, and ones you miss come back.')}</p>
-      <div class="gtopics finverbs">${Object.keys(MIX).map(id => `<button type="button" data-act="finstart" data-k="${id}">${L(MIX[id])} <span class="muted">${mixProgress(id)}</span></button>`).join('')}</div>
+      <div class="gtopics finverbs">${Object.keys(MIX).map(id => `<button type="button" data-act="finstart" data-k="${id}"${mixPool(id).length ? '' : ' disabled'}>${L(MIX[id])} <span class="muted">${mixProgress(id)}</span></button>`).join('')}</div>
       <b>${T('과별 연습', 'Practice by unit')}</b></div>`;
-    return `<section class="panel">${nav}${whole}<div class="gunits">${units}${verbs}</div></section>`;
+    const tip = `<p class="hint fintip">${T('다 한 주제는 동그라미를 누르세요. 건너뛴 주제는 전체 복습, 모의고사, 로드맵에서 빠져요.', 'Tap the circle when you finish a section. Skipped sections stay out of the whole review, the practice final and Road to Final.')}</p>`;
+    return `<section class="panel">${nav}${whole}${tip}<div class="gunits">${units}${verbs}</div></section>`;
   }
 
   /* ================= 기말 로드맵 (D-14 → 시험 날) ================= */
@@ -1578,12 +1615,18 @@
     change(all[c] = all[c] || roadNow());
     save();
   }
+  // 건너뛴 주제와, 그래서 문제가 하나도 안 남은 복습은 로드맵에서 뺌
+  function roadLive(k) {
+    if (k === 'verbs' || finParts().some(p => p.id === k)) return !finSkipped(k);
+    return mixPool(MIX[k] ? k : 'mix-all').length > 0;
+  }
   // D값 → 그날 할 일. 시험까지 14일이 안 되면 14일치를 남은 날에 나눠 담음
   function roadDays(r, c) {
     const n = Math.min(ROAD_LEN, Math.max(1, r.exam - r.start)), days = [];
-    roadPlan(c).forEach((tasks, i) => {
-      const d = n - Math.floor(i * n / ROAD_LEN), last = days[days.length - 1];
-      if (last && last.d === d) last.tasks.push(...tasks); else days.push({ d, tasks: tasks.slice() });
+    const groups = roadPlan(c).map(tasks => tasks.filter(roadLive)).filter(tasks => tasks.length); // 다 건너뛴 묶음은 빼고 나눔
+    groups.forEach((tasks, i) => {
+      const d = n - Math.floor(i * n / groups.length), last = days[days.length - 1];
+      if (last && last.d === d) last.tasks.push(...tasks); else days.push({ d, tasks });
     });
     return days;
   }
@@ -1611,10 +1654,10 @@
     const task = k => {
       const p = part(k), t = ROAD_TASKS[k], name = L(p ? p.name : t[0]);
       let sub = p ? T(`${unitOf(k)}과 · ${p.words ? '단어' : '문법'} · ${partItems(p).length}문제`, `Unit ${unitOf(k)} · ${p.words ? 'Vocab' : 'Grammar'} · ${partItems(p).length} questions`) : L(t[1]), more = '';
-      if (k === 'write') more = finData().units.flatMap(u => u.write).map(w => `<details><summary>${esc(L(w[0]))}</summary><p lang="es">${T('예시', 'Sample')}: ${esc(w[1])}</p></details>`).join('');
+      if (k === 'write') more = finData().units.filter(u => u.parts.some(p => !finSkipped(p.id))).flatMap(u => u.write).map(w => `<details><summary>${esc(L(w[0]))}</summary><p lang="es">${T('예시', 'Sample')}: ${esc(w[1])}</p></details>`).join('');
       if (k === 'weak') {
         const best = db.settings.finalBest || {};
-        const low = finParts().map(x => ({ x, b: Math.max(best[x.id] ?? -1, typeof r.done[x.id] === 'number' ? r.done[x.id] : -1) })).filter(y => y.b >= 0 && y.b < 80).sort((a, b) => a.b - b.b).slice(0, 5);
+        const low = finLive().map(x => ({ x, b: Math.max(best[x.id] ?? -1, typeof r.done[x.id] === 'number' ? r.done[x.id] : -1) })).filter(y => y.b >= 0 && y.b < 80).sort((a, b) => a.b - b.b).slice(0, 5);
         more = low.length ? `<div class="gtopics">${low.map(y => `<button type="button" data-act="roadgo" data-k="${y.x.id}" data-id="${y.x.id}">${esc(L(y.x.name))} <span class="st learn">${y.b}%</span></button>`).join('')}</div>`
           : `<p class="hint">${T('지금은 80%보다 낮은 주제가 없어요.', 'No topics below 80% right now.')}</p>`;
       }
@@ -1623,8 +1666,8 @@
         <div class="rdbody"><b>${esc(name)}</b>${pctText(k)}<span class="mini">${esc(sub)}</span>${more}</div>
         <div class="rdgo">${p ? `<button type="button" data-act="roadstudy" data-k="${k}">${T('정리', 'Study')}</button>${go(k, k)}` : t[2] ? go(k, t[2]) : ''}</div></li>`;
     };
-    // 처음에는 오늘(없으면 아직 안 끝난 첫날)만 펼침
-    const first = days.find(x => x.d === left) || (left > days[0].d ? days[0] : null);
+    // 처음에는 오늘(할 일이 없는 날이면 그다음 날)만 펼침
+    const first = days.find(x => x.d <= left);
     const list = days.map(x => {
       const n = x.tasks.filter(k => !isDone(k)).length, id = c + '-' + x.d;
       const state = !n ? 'done' : x.d === left ? 'now' : x.d > left ? 'late' : '';
@@ -1639,7 +1682,9 @@
     }).join('');
     const goal = `<li class="rdday goal${left === 0 ? ' now' : ''}"><span class="rddot" aria-hidden="true">★</span><div class="rdgoal"><b>D-Day · ${dayText(r.exam)}</b>
       <p>${T('시험 날이에요. 새로운 것은 그만 보고, 헷갈리던 주제의 정리만 가볍게 보세요. ¡Buena suerte!', 'Test day. Skip anything new and take a light look at the notes for topics that gave you trouble. ¡Buena suerte!')}</p></div></li>`;
+    const skips = finParts().filter(p => finSkipped(p.id)).length + finSkipped('verbs');
     const msg = left < 0 ? T('기말고사가 끝났어요. 수고했어요!', 'The final is over. Nice work!')
+      : !total ? T('모든 주제를 건너뛰었어요. 기말 탭에서 되돌릴 수 있어요.', 'You skipped every section. You can bring them back in the Final tab.')
       : did === total ? T('할 일을 모두 끝냈어요!', "You've finished every task!")
       : left === 0 ? T('오늘이 시험 날이에요!', 'Today is the test!')
       : late ? T(`밀린 할 일이 ${late}개 있어요. 오늘 것부터 하고 조금씩 따라잡으세요.`, `You have ${late} task${late === 1 ? '' : 's'} to catch up on. Do today's first, then catch up a little at a time.`)
@@ -1647,8 +1692,9 @@
       : left > days[0].d ? T(`계획은 D-${days[0].d}부터예요. 먼저 시작해도 돼요.`, `The plan starts at D-${days[0].d}. You can start early.`)
       : T('계획대로 가고 있어요.', "You're on track.");
     return `<section class="panel">${finWhich(c)}${head}
-      <div class="rdtop"><strong class="rdbig">${roadD(left)}</strong><div class="rdbar"><p>${msg}</p><div class="prog" aria-hidden="true"><i style="width:${Math.round(did / total * 100)}%"></i></div><span class="mini">${T(`할 일 ${total}개 중 ${did}개 끝냄`, `${did} of ${total} tasks done`)}</span></div></div>
+      <div class="rdtop"><strong class="rdbig">${roadD(left)}</strong><div class="rdbar"><p>${msg}</p><div class="prog" aria-hidden="true"><i style="width:${Math.round(did / (total || 1) * 100)}%"></i></div><span class="mini">${T(`할 일 ${total}개 중 ${did}개 끝냄`, `${did} of ${total} tasks done`)}</span></div></div>
       <div class="row rddate"><span><b>${T('시험 날짜', 'Test date')}</b> ${dayText(r.exam)}</span>${saved ? `<button type="button" data-act="roadreset">${T('처음부터', 'Start over')}</button>` : ''}</div>
+      ${skips ? `<p class="hint">${T(`건너뛴 주제 ${skips}개는 빠져 있어요.`, `${skips} skipped section${skips === 1 ? ' is' : 's are'} left out.`)} <button type="button" class="link" data-act="tab" data-tab="final">${T('기말 탭에서 바꾸기', 'Change in Final')}</button></p>` : ''}
       <ol class="road">${list}${goal}</ol></section>`;
   }
   async function roadReset() {
@@ -1690,6 +1736,9 @@
     if (tab === 'import') { updatePreview(); }
     if (tab === 'game') { cwPaint(); wsPaint(); }
     if ((tab === 'type' || tab === 'review') && s && s.cards.length) bindType(s, tab);
+    if (tab === 'final' || tab === 'road') { const i = $('#finIn'); if (i) spell = bindSpell(i, fin); }
+    if (tab === 'flash') { const i = $('#rvIn'); if (i) spell = bindSpell(i, rs, { off: i.lang !== 'es' }); }
+    if (tab === 'sets') ['#awTerm', '#weTerm'].forEach(q => { const i = $(q); if (i) bindSpell(i, { input: i.value }, { quiet: true }); });
   }
 
   const noSet = () => `<section class="panel empty"><p>${T('아직 단어장이 없어요.', "You don't have any sets yet.")}</p>
@@ -1729,7 +1778,7 @@
         <div class="row between"><h2><button type="button" class="titlebtn" data-act="inlineRename" data-id="${esc(s.id)}" title="${T('눌러서 이름 바꾸기', 'Click to rename')}">${esc(s.name)}<span class="pen">${T('이름 수정', 'Edit name')}</span></button></h2>
           <button type="button" class="link" data-act="reset" data-id="${esc(s.id)}">${T('학습 기록 초기화', 'Reset progress')}</button></div>
         <form id="addWord" class="addword" autocomplete="off">
-          <input type="text" id="awTerm" class="es-in" lang="es" placeholder="${T('스페인어 단어', 'Spanish word')}" aria-label="${T('새 스페인어 단어', 'New Spanish word')}" spellcheck="false" autocapitalize="off">
+          ${spellBox(`<input type="text" id="awTerm" class="es-in" lang="es" placeholder="${T('스페인어 단어', 'Spanish word')}" aria-label="${T('새 스페인어 단어', 'New Spanish word')}" spellcheck="false" autocapitalize="off">`)}
           <input type="text" id="awDef" placeholder="${T('뜻', 'Meaning')}" aria-label="${T('새 단어의 뜻', 'Meaning of the new word')}">
           <button type="submit" class="primary">${T('+ 단어 추가', '+ Add word')}</button>
         </form>
@@ -1739,7 +1788,7 @@
           <thead><tr><th><span class="sr">${T('편집', 'Edit')}</span></th><th>${T('단어', 'Term')}</th><th>${T('뜻', 'Meaning')}</th><th>${T('맞음', 'Right')}</th><th>${T('틀림', 'Wrong')}</th><th class="hide-sm">${T('거의', 'Almost')}</th><th>${T('상태', 'Status')}</th></tr></thead>
           <tbody>${rows.map(c => wEdit === c.id
             ? `<tr class="editing"><td colspan="7"><div class="editrow">
-                <input type="text" id="weTerm" class="we-in es-in" lang="es" value="${esc(c.term)}" aria-label="${T('스페인어 단어', 'Spanish word')}" spellcheck="false" autocapitalize="off">
+                ${spellBox(`<input type="text" id="weTerm" class="we-in es-in" lang="es" value="${esc(c.term)}" aria-label="${T('스페인어 단어', 'Spanish word')}" spellcheck="false" autocapitalize="off">`)}
                 <input type="text" id="weDef" class="we-in" value="${esc(c.def)}" aria-label="${T('뜻', 'Meaning')}">
                 <span class="wacts"><button type="button" class="primary" data-act="wsave" data-id="${esc(c.id)}">${T('저장', 'Save')}</button><button type="button" data-act="wcancel">${T('취소', 'Cancel')}</button></span>
               </div></td></tr>`
@@ -2048,7 +2097,7 @@
       const q = p.again.length > 1 ? p.again.filter(x => x.id !== last) : p.again;
       c = q.reduce((a, b) => (rs.wait[b.id] || 0) < (rs.wait[a.id] || 0) ? b : a);
     }
-    Object.assign(rs, { id: c ? c.id : null, isNew: !!c && !c.rv, flipped: false, input: '', result: null });
+    Object.assign(rs, { id: c ? c.id : null, isNew: !!c && !c.rv, flipped: false, input: '', fixes: [], ignored: [], result: null });
   }
   function revRate(c, g, r) {
     const day = dayNo(), did = revDay();
@@ -2078,6 +2127,7 @@
   function revType(skip) {
     const c = rs && !rs.result && revCard(rs.id), i = $('#rvIn');
     if (!c || !i) return;
+    if (!skip && spell) spell.fixAll();
     const input = skip ? '' : i.value.trim();
     if (!skip && !input) { toast(T('답을 입력해 주세요', 'Type an answer first')); i.focus(); return; }
     const rev = db.settings.typeDir === 'def';
@@ -2141,9 +2191,9 @@
     return `<section class="panel">${head}
       <span class="qlabel">${esFirst ? T('스페인어를 보고 뜻을 쓰세요', 'Write the meaning') : T('뜻을 보고 스페인어로 쓰세요', 'Write it in Spanish')}</span>
       <div class="prompt"${fl}>${esc(F)}</div>
-      <form id="rvForm" autocomplete="off"><input type="text" id="rvIn" class="finin"${bl} autocapitalize="off" autocorrect="off" spellcheck="false" aria-label="${T('답', 'Answer')}" value="${esc(R ? R.input : rs.input)}"${R ? ' disabled' : ''}>
-        ${R ? '' : `${esFirst ? '<div style="height:12px"></div>' : `<div class="accents">${ACCENTS.map(ch => `<button type="button" data-act="rvacc" data-ch="${ch}" aria-label="${T(ch + ' 넣기', 'Insert ' + ch)}">${ch}</button>`).join('')}</div>`}
-        <div class="row between"><button type="button" data-act="rvskip">${T('모르겠어요', "I don't know")}</button><button type="submit" class="primary">${T('확인', 'Check')}</button></div>`}</form>
+      <form id="rvForm" autocomplete="off">${spellBox(`<input type="text" id="rvIn" class="finin"${bl} autocapitalize="off" autocorrect="off" spellcheck="false" aria-label="${T('답', 'Answer')}" value="${esc(R ? R.input : rs.input)}"${R ? ' disabled' : ''}>`)}
+        ${R ? '' : `${esFirst ? '<div style="height:12px"></div>' : `<div class="accents">${ACCENTS.map(ch => `<button type="button" data-act="acc" data-ch="${ch}" aria-label="${T(ch + ' 넣기', 'Insert ' + ch)}">${ch}</button>`).join('')}</div>`}
+        <div class="row between"><button type="button" data-act="rvskip">${T('모르겠어요', "I don't know")}</button><button type="submit" class="primary">${T('확인', 'Check')}</button></div>`}</form>${R || esFirst ? '' : spellFoot()}
       ${R ? `<div class="fb ${R.r === 'half' ? 'almost' : R.r}"><h3>${title}</h3><p class="ans"${bl}>${R.why === 'accent' ? markAccents(B) : esc(B)}</p>${R.input && norm(R.input) !== norm(B) ? `<p>${T('내 답', 'Your answer')}: <span${bl}>${esc(R.input)}</span></p>` : ''}
         <p class="mini">${T('다음 복습', 'Next review')}: ${ivText(c.rv ? c.rv.iv : 0)}</p></div>
         <div class="row end" style="margin-top:12px"><button type="button" class="primary" id="rvNext" data-act="rvnext">${T('다음 단어', 'Next word')}</button></div>` : ''}</section>`;
@@ -2246,15 +2296,10 @@
     }
     return `<section class="panel">
       <div class="toolbar">${dirSeg}${head}
-        ${rev ? '' : `<label class="switch"><input type="checkbox" id="spellOn"${db.settings.spellCheck ? ' checked' : ''}> ${T('맞춤법 검사', 'Spell check')}</label>`}
-        ${rev || !db.settings.spellCheck ? '' : `<label class="switch"><input type="checkbox" id="autoFix"${db.settings.autoFix ? ' checked' : ''}> ${T('악센트 자동 고침', 'Auto-fix accents')}</label>`}</div>
+        ${rev ? '' : spellSwitches()}</div>
       <div class="prompt"${qLang}>${esc(Q)}</div>
       <form id="typeForm" autocomplete="off">
-        <div class="spell">
-          <div class="mirror" aria-hidden="true"><span id="mirrorIn"></span></div>
-          <input type="text" id="typeIn"${aLang} aria-label="${rev ? T('뜻 답', 'Meaning answer') : T('스페인어 답', 'Spanish answer')}" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off" enterkeyhint="done"${R ? ' disabled' : ''}>
-          <div id="sugg" class="sugg" hidden></div>
-        </div>
+        ${spellBox(`<input type="text" id="typeIn"${aLang} aria-label="${rev ? T('뜻 답', 'Meaning answer') : T('스페인어 답', 'Spanish answer')}" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off" enterkeyhint="done"${R ? ' disabled' : ''}>`)}
         ${R ? '' : `${rev ? '' : `<div class="accents" aria-label="${T('특수문자 입력', 'Special characters')}">${ACCENTS.map(ch => `<button type="button" data-act="acc" data-ch="${ch}" aria-label="${T(ch + ' 넣기', 'Insert ' + ch)}">${ch}</button>`).join('')}</div>`}
         <div class="row between">
           <button type="button" data-act="skip">${T('모르겠어요', "I don't know")}</button>
@@ -2263,25 +2308,31 @@
       </form>
       <div class="fixnote" id="fixNote" aria-live="polite"></div>
       ${fb}
-      ${R || rev || !db.settings.spellCheck ? '' : `<div class="legend"><span class="l-err">${T('철자를 확인하세요', 'Check the spelling')}</span><span>${T('밑줄 친 단어를 누르면 추천 단어가 나와요', 'Tap an underlined word to see suggestions')}</span></div>`}
+      ${R || rev ? '' : spellLegend()}
     </section>`;
   }
 
-  // 입력창 + 빨간 밑줄 + 추천 목록 + 자동 고침
-  function bindType(s, mode) {
-    const t = tq[mode];
-    if (!t || t.empty) return;
-    const inp = $('#typeIn'), mir = $('#mirrorIn'), sug = $('#sugg'), note = $('#fixNote');
-    if (!inp) return;
-    inp.value = t.result ? t.result.input : t.input;
+  /* ---------- 맞춤법 도우미: 밑줄 + 추천 목록 + 자동 고침 ---------- */
+  const spellBox = input => `<div class="spell"><div class="mirror" aria-hidden="true"><span class="mirrorIn"></span></div>${input}<div class="sugg" hidden></div></div>`;
+  const spellSwitches = () => `<label class="switch"><input type="checkbox" id="spellOn"${db.settings.spellCheck ? ' checked' : ''}> ${T('맞춤법 검사', 'Spell check')}</label>
+        ${!db.settings.spellCheck ? '' : `<label class="switch"><input type="checkbox" id="autoFix"${db.settings.autoFix ? ' checked' : ''}> ${T('악센트 자동 고침', 'Auto-fix accents')}</label>`}`;
+  const spellLegend = () => !db.settings.spellCheck ? '' : `<div class="legend"><span class="l-err">${T('철자를 확인하세요', 'Check the spelling')}</span><span>${T('밑줄 친 단어를 누르면 추천 단어가 나와요', 'Tap an underlined word to see suggestions')}</span></div>`;
+  const spellFoot = () => `<div class="fixnote" id="fixNote" aria-live="polite"></div><div class="row">${spellSwitches()}</div>${spellLegend()}`;
+
+  // inp: spellBox 안의 입력창, t: { input, fixes, ignored }를 담아 둘 곳 (다시 그려도 남게)
+  // off: 검사 안 함 (뜻으로 답할 때), quiet: 새 단어를 적는 칸이라 저절로 고치거나 Tab을 가로채지 않음
+  function bindSpell(inp, t, { off, quiet } = {}) {
+    const box = inp.closest('.spell'), mir = box.querySelector('.mirrorIn'), sug = box.querySelector('.sugg');
+    const note = quiet ? document.createElement('div') : $('#fixNote') || document.createElement('div');
     let open = null, undo = null;
-    const rev = db.settings.typeDir === 'def'; // 뜻으로 답하기면 악센트/철자 검사 안 함
+    t.fixes = t.fixes || []; t.ignored = t.ignored || [];
+    const autoOn = () => !off && !quiet && db.settings.spellCheck && db.settings.autoFix;
 
     const ignored = w => t.ignored.includes(w.toLowerCase());
     const toks = () => {
       const out = [];
       inp.value.replace(WORD_RE, (w, s0) => {
-        out.push({ w, s: s0, e: s0 + w.length, chk: rev || !db.settings.spellCheck || ignored(w) ? null : check(w) });
+        out.push({ w, s: s0, e: s0 + w.length, chk: off || !db.settings.spellCheck || ignored(w) ? null : check(w) });
         return w;
       });
       return out;
@@ -2290,7 +2341,7 @@
     function paint() {
       const v = inp.value;
       let h = '', p = 0;
-      if (!t.result) {
+      if (!inp.disabled) {
         // 지금 치고 있는 마지막 단어는 다 칠 때까지 철자 추천 밑줄을 보류 (깜빡임 방지)
         const typing = document.activeElement === inp && inp.selectionStart === v.length;
         toks().forEach(k => {
@@ -2350,6 +2401,7 @@
     }
     // 전부 고치기 (제출할 때)
     function autoFixAll() {
+      if (!autoOn()) return;
       toks().filter(k => k.chk && k.chk.type === 'err' && k.chk.forms.length === 1).reverse().forEach(k => {
         const form = matchCase(k.w, k.chk.forms[0]);
         replaceTok(k, form);
@@ -2357,7 +2409,8 @@
       });
     }
 
-    spell = {
+    const tool = {
+      close, fixAll: autoFixAll,
       undo() {
         if (!undo) return;
         inp.value = undo.before;
@@ -2371,35 +2424,18 @@
         inp.focus();
       },
       insert(ch) {
-        if (t.result) return;
+        if (inp.disabled) return;
         const a = inp.selectionStart, b = inp.selectionEnd;
         inp.setRangeText(ch, a, b, 'end');
         t.input = inp.value;
         close(); paint();
         inp.focus();
-      },
-      submit(skip) {
-        if (t.result) return;
-        close();
-        let r, why = '';
-        const card = s.cards.find(c => c.id === t.cardId);
-        if (skip) r = 'wrong';
-        else {
-          if (!inp.value.trim()) { toast(T('답을 입력해 주세요', 'Type an answer first')); inp.focus(); return; }
-          if (!rev && db.settings.spellCheck && db.settings.autoFix) autoFixAll();
-          ({ r, why } = rev ? grade(inp.value, card.def, 'def') : grade(inp.value, card.term, 'es'));
-        }
-        t.result = { r, why, input: skip ? '' : inp.value, fixes: r === 'right' ? t.fixes.slice() : [] };
-        recordType(card, r);
-        record(card, r); // record()가 저장함
-        render();
-        const nb = $('#nextBtn'); if (nb) nb.focus();
       }
     };
 
     inp.addEventListener('input', e => {
       t.input = inp.value;
-      if (db.settings.spellCheck && db.settings.autoFix && e.inputType && e.inputType.indexOf('insert') === 0) {
+      if (autoOn() && e.inputType && e.inputType.indexOf('insert') === 0) {
         const c = inp.selectionStart, ch = inp.value[c - 1];
         if (ch && /[\s.,;:!?¿¡]/.test(ch)) {
           const k = toks().find(x => x.e === c - 1);
@@ -2415,12 +2451,13 @@
     inp.addEventListener('scroll', sync);
     inp.addEventListener('keydown', e => {
       if (e.key === 'Tab' && !e.shiftKey) {
-        if (open) { e.preventDefault(); applyFix(open, matchCase(open.w, open.chk.forms[0])); return; }
-        const k = atCaret() || toks().find(x => x.chk);
+        if (open) { e.preventDefault(); e.stopPropagation(); applyFix(open, matchCase(open.w, open.chk.forms[0])); return; }
+        const k = !quiet && (atCaret() || toks().find(x => x.chk));
         if (k) { e.preventDefault(); show(k); }
       } else if (e.key === 'Enter' && open) {
-        e.preventDefault(); applyFix(open, matchCase(open.w, open.chk.forms[0]));
+        e.preventDefault(); e.stopPropagation(); applyFix(open, matchCase(open.w, open.chk.forms[0]));
       } else if (e.key === 'Escape') {
+        if (open) e.stopPropagation();
         // 철자 추천을 닫으면 그 단어는 이번 문제에서 다시 묻지 않음
         if (open && open.chk.type === 'typo') { t.ignored.push(open.w.toLowerCase()); e.preventDefault(); }
         close(); paint();
@@ -2435,14 +2472,34 @@
       applyFix(open, b.dataset.f);
       inp.focus();
     });
-    $('#typeForm').addEventListener('submit', e => { e.preventDefault(); spell.submit(false); });
-    const af = $('#autoFix'); // 스페인어 → 뜻 방향에서는 스위치가 없음
-    if (af) af.addEventListener('change', e => { db.settings.autoFix = e.target.checked; save(); });
-
-    const sc = $('#spellOn');
-    if (sc) sc.addEventListener('change', e => { db.settings.spellCheck = e.target.checked; t.input = inp.value; save(); render(); });
-
     paint();
+    return tool;
+  }
+
+  function bindType(s, mode) {
+    const t = tq[mode], inp = $('#typeIn');
+    if (!t || t.empty || !inp) return;
+    const rev = db.settings.typeDir === 'def'; // 뜻으로 답하기면 악센트/철자 검사 안 함
+    inp.value = t.result ? t.result.input : t.input;
+    spell = bindSpell(inp, t, { off: rev });
+    const submit = spell.submit = skip => {
+      if (t.result) return;
+      spell.close();
+      let r, why = '';
+      const card = s.cards.find(c => c.id === t.cardId);
+      if (skip) r = 'wrong';
+      else {
+        if (!inp.value.trim()) { toast(T('답을 입력해 주세요', 'Type an answer first')); inp.focus(); return; }
+        spell.fixAll();
+        ({ r, why } = rev ? grade(inp.value, card.def, 'def') : grade(inp.value, card.term, 'es'));
+      }
+      t.result = { r, why, input: skip ? '' : inp.value, fixes: r === 'right' ? t.fixes.slice() : [] };
+      recordType(card, r);
+      record(card, r); // record()가 저장함
+      render();
+      const nb = $('#nextBtn'); if (nb) nb.focus();
+    };
+    $('#typeForm').addEventListener('submit', e => { e.preventDefault(); submit(false); });
     if (!t.result) {
       const coarse = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
       if (!coarse) inp.focus();
@@ -2521,6 +2578,20 @@
       case 'wshint': wsHint(); break;
       case 'wspeek': game.peek = !game.peek; render(); break;
       case 'gmode': db.settings.gameMode = b.dataset.v; save(); game = null; render(); break;
+      case 'finsec': {
+        const id = b.dataset.v;
+        finSkipSet([id], !finSkipped(id));
+        const again = document.querySelector(`[data-act="finsec"][data-v="${id}"]`);
+        if (again) again.focus({ preventScroll: true });
+        break;
+      }
+      case 'finsecunit': {
+        const u = finData().units.find(x => String(x.u) === b.dataset.v), ids = u.parts.map(p => p.id);
+        finSkipSet(ids, !ids.every(finSkipped));
+        const again = document.querySelector(`[data-act="finsecunit"][data-v="${u.u}"]`);
+        if (again) again.focus({ preventScroll: true });
+        break;
+      }
       case 'finmode': finMode = b.dataset.v; render(); break;
       case 'fincourse': {
         finPick = +b.dataset.v; render();
@@ -2580,11 +2651,6 @@
       case 'finpick': finAnswer('', +b.dataset.i); break;
       case 'finskip': finAnswer('', null); break;
       case 'finnext': finNext(); break;
-      case 'finacc': {
-        const i = $('#finIn');
-        if (i) { i.setRangeText(b.dataset.ch, i.selectionStart, i.selectionEnd, 'end'); i.focus(); }
-        break;
-      }
       case 'gramtopic': startGram(b.dataset.k); render(); break;
       case 'gramback': gram = null; render(); break;
       case 'gramcourse': gramCourse = +b.dataset.v; render(); break;
@@ -2659,6 +2725,7 @@
         if (!i) break;
         i.setRangeText(b.dataset.ch, i.selectionStart, i.selectionEnd, 'end');
         i.focus();
+        i.dispatchEvent(new Event('input', { bubbles: true })); // 밑줄도 다시 그림
         break;
       }
       case 'wdel': {
@@ -2725,11 +2792,6 @@
         rs.flipped = false; rs.input = '';
         render(); revFocus();
         break;
-      case 'rvacc': {
-        const i = $('#rvIn');
-        if (i) { i.setRangeText(b.dataset.ch, i.selectionStart, i.selectionEnd, 'end'); rs.input = i.value; i.focus(); }
-        break;
-      }
       case 'fcfront': db.settings.flashFront = b.dataset.v; if (fc) fc.flipped = false; save(); render(); break;
       case 'fcshuffle': {
         if (!fc) break;
@@ -2786,6 +2848,8 @@
   });
   main.addEventListener('change', e => {
     const el = e.target;
+    if (el.id === 'autoFix') { db.settings.autoFix = el.checked; save(); return; }
+    if (el.id === 'spellOn') { db.settings.spellCheck = el.checked; save(); render(); $('#spellOn').focus({ preventScroll: true }); return; }
     if (el.name === 'sep') {
       impDraft.sep = el.value;
       const c = $('#impCustom');
@@ -2814,7 +2878,7 @@
   main.addEventListener('submit', e => {
     if (e.target.id === 'addWord') { e.preventDefault(); addCardToSet(); }
     if (e.target.id === 'rvForm') { e.preventDefault(); revType(false); }
-    if (e.target.id === 'finForm') { e.preventDefault(); if ($('#finIn').value.trim()) finAnswer($('#finIn').value, null); }
+    if (e.target.id === 'finForm') { e.preventDefault(); if (spell) spell.fixAll(); if ($('#finIn').value.trim()) finAnswer($('#finIn').value, null); }
   });
   main.addEventListener('focusin', e => {
     if (e.target.classList && e.target.classList.contains('es-in')) lastEs = e.target;

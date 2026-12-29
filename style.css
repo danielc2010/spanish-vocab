@@ -308,7 +308,7 @@ td.num { text-align: right; font-variant-numeric: tabular-nums; white-space: now
 .spell input:focus { border-color: var(--red); outline: none; }
 .spell input:disabled { color: var(--ink); opacity: .8; }
 .mirror { position: absolute; inset: 0; overflow: hidden; white-space: pre; color: transparent; pointer-events: none; }
-#mirrorIn { display: inline-block; }
+.mirrorIn { display: inline-block; }
 .sp.err { text-decoration: underline wavy #e5172c; text-decoration-thickness: 1.5px; text-underline-offset: 5px; text-decoration-skip-ink: none; }
 .sp.maybe { text-decoration: underline dotted #e0a000; text-decoration-thickness: 3px; text-underline-offset: 6px; text-decoration-skip-ink: none; }
 .sugg {
@@ -330,6 +330,7 @@ td.num { text-align: right; font-variant-numeric: tabular-nums; white-space: now
 /* ===== 단어 추가 · 고치기 ===== */
 .addword { display: grid; grid-template-columns: 1fr 1fr auto; gap: 8px; margin-top: 14px; }
 .addword input { min-width: 0; }
+.addword .spell input, .addword .mirror, .editrow .spell input, .editrow .mirror { font-size: 16px; padding: 10px 12px; }
 @media (max-width: 600px) { .addword { grid-template-columns: 1fr; } }
 table.words td.wacts { white-space: nowrap; width: 1%; padding-right: 4px; }
 table.words .wacts { display: inline-flex; gap: 4px; }
@@ -469,6 +470,17 @@ dialog p:empty { display: none; }
 .finnav { display: flex; }
 .fincourse { margin-bottom: 14px; }
 .finpart { scroll-margin-top: 76px; }
+.fsec { display: flex; align-items: center; gap: 8px; }
+.fsec > button:nth-child(2) { flex: 1; min-width: 0; }
+.fsec .rdcheck { min-height: 44px; height: 44px; text-align: center; }
+.fsec.done .rdcheck { border-color: var(--good); color: var(--good); }
+.fsec.off > button:nth-child(2) { opacity: .55; text-decoration: line-through; }
+.fsec.off .rdcheck { opacity: .4; }
+.fsec .fskip { flex: none; padding: 0 10px; font-size: 14px; color: var(--mute); }
+.gtopics .funit { justify-self: start; }
+.gunit .fincount { flex: none; margin-left: auto; }
+.gunit .fincount + *, .gunit:has(.fincount)::after { margin-left: 0; }
+.fintip { margin: 16px 0 0; }
 
 /* 기말 로드맵 */
 #roadTab { white-space: pre; }
