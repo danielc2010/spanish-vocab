@@ -1393,7 +1393,7 @@
   const quizItem = q => Array.isArray(q[1])
     ? { p: q[0], o: q[1], i: q[2], show: q[1][q[2]], why: [q[3], q[4]] }
     : { p: q[0], a: q[1].split('|'), show: q[1].split('|')[0], why: [q[2], q[3]] };
-  const partItems = part => part.words ? part.words.map(wordItem) : part.quiz.map(quizItem);
+  const partItems = part => part.words ? part.words.map(wordItem).concat((part.use || []).map(quizItem)) : part.quiz.map(quizItem); // use: 단어를 문장 속에서 고르기 (more.js)
   function verbItems() { // 동사 변화표에서 문제를 만듦 (vos는 뺌)
     const { verbs, persons } = finData();
     return Object.keys(verbs).flatMap(v => persons.map((who, i) => ({ who, i })).filter(x => x.who !== 'vos')
