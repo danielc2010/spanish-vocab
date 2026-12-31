@@ -5,7 +5,7 @@ Quizlet에서 내보낸 단어를 붙여넣어 스페인어 단어를 외우는 
 
 ## 실행 방법
 
-1. `index.html`, `style.css`, `app.js`, `units.js`, `units2.js`, `grammar.js`, `grammar2.js`, `grammar3.js`, `gloss.js`, `final1.js`, `final2.js`, `more.js`, `more2.js`, `pdf.js`를 같은 폴더에 둡니다.
+1. `index.html`, `style.css`, `app.js`, `units.js`, `units2.js`, `grammar.js`, `grammar2.js`, `grammar3.js`, `gloss.js`, `notes.js`, `final1.js`, `final2.js`, `more.js`, `more2.js`, `pdf.js`를 같은 폴더에 둡니다.
 2. `index.html`을 더블클릭해서 브라우저(Chrome, Edge, Safari, Firefox)로 엽니다.
 
 끝입니다. 처음 열면 교과서 0~9과 기본 단어장이 들어 있습니다(**Spanish 1 Unit 0 Vocab** ~ **Unit 9 Vocab**), 그리고 **Spanish 2 Unit 1 Vocab** ~ **Unit 10 Vocab**. 영어 뜻은 직접 붙인 것이라 수업에서 쓰는 표현과 다를 수 있습니다.
@@ -115,7 +115,7 @@ Anki처럼 단어마다 다음에 볼 날짜를 정합니다. **뒤집기**는 �
 
 ### 문법
 
-교과서 1~9과의 문법(ser·tener, 관사, 규칙·불규칙 동사, hay·estar, gustar, 목적어 대명사, 현재완료 등)을 과별로 4지선다로 연습합니다. 결과는 저장되지 않습니다. 문법 화면 위의 버튼으로 **Spanish 1 / Spanish 2**를 고릅니다. Spanish 2는 1~10과(과거 시제, 명령형, 비교급, 목적어 대명사 등)입니다. 문제는 `grammar.js`, `grammar2.js`, 추가 문제는 `grammar3.js`와 `more2.js`에 있습니다. 문장에 아직 안 배운 단어(그 과까지의 단어장에 없는 단어)가 있으면 문장 아래에 작게 뜻이 나옵니다. 뜻풀이는 `gloss.js`에 있습니다.
+교과서 1~9과의 문법(ser·tener, 관사, 규칙·불규칙 동사, hay·estar, gustar, 목적어 대명사, 현재완료 등)을 과별로 4지선다로 연습합니다. 결과는 저장되지 않습니다. 문법 화면 위의 버튼으로 **Spanish 1 / Spanish 2**를 고릅니다. Spanish 2는 1~10과(과거 시제, 명령형, 비교급, 목적어 대명사 등)입니다. 문제는 `grammar.js`, `grammar2.js`, 추가 문제는 `grammar3.js`와 `more2.js`에 있습니다. 문장에 아직 안 배운 단어(그 과까지의 단어장에 없는 단어)가 있으면 문장 아래에 작게 뜻이 나옵니다. 뜻풀이는 `gloss.js`에 있습니다. 지명, 유명인, 음식 같은 말의 설명은 문법과 기말 문제 아래에 작게 나오고 `notes.js`에 있습니다.
 
 ### 기말 (Spanish 1 Q2)
 
@@ -169,6 +169,7 @@ pdf.js       기말 결과 PDF 만들기
 grammar2.js  Spanish 2 문법 문제
 grammar3.js  문법 추가 문제
 gloss.js     문법 문장 속 안 배운 단어의 뜻
+notes.js     지명, 유명인, 어려운 말의 작은 도움말
 final1.js    Spanish 1 Q2 기말 대비 정리와 문제 (2~4과)
 final2.js    Spanish 2 Q2 기말 대비 정리와 문제 (2~4과)
 more.js      기말 추가 문제 (문법, 단어를 문장에서 쓰기, 동사)

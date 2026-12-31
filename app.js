@@ -1306,16 +1306,20 @@
       .some(f => firstUnit.has(f) && firstUnit.get(f) <= no);
   }
   // 문장 속 안 배운 단어의 뜻을 작게 보여 줌. 뜻풀이는 gloss.js
+  // 문장에 나온 지명, 유명인, 어려운 말 (notes.js). 소문자 한 단어는 이미 배웠으면 뺌
+  const LETTER = 'A-Za-zÁÉÍÓÚÜÑáéíóúüñ';
+  const notesIn = (text, no) => (window.NOTES || []).filter(([w]) => {
+    const word = /^[a-záéíóúüñ]+$/.test(w);
+    return new RegExp(`(^|[^${LETTER}])${w}(?![${LETTER}])`, word ? 'i' : '').test(text) && !(word && learnedBy(w, no));
+  }).map(([w, ko, en]) => ({ w, text: T(ko, en) }));
+  const noteHtml = (title, items) => !items.length ? '' : `<p class="gloss"><span>${title}</span>${items.map(x => `<span class="gword"><b lang="es">${esc(x.w)}</b> ${esc(x.text)}</span>`).join('')}</p>`;
   function glossNote(text, no) {
     const gloss = window.GLOSS || {};
     const words = [...new Set(text.toLowerCase().match(/[a-záéíóúüñ]+/g) || [])]
       .filter(w => Object.prototype.hasOwnProperty.call(gloss, w) && !learnedBy(w, no));
-    if (!words.length) return '';
-    const items = words.map(w => {
-      const [ko, en, label] = gloss[w];
-      return `<span class="gword"><b lang="es">${esc(label || w)}</b> ${esc(T(ko, en))}</span>`;
-    }).join('');
-    return `<p class="gloss"><span>${T('새 단어', 'New words')}</span>${items}</p>`;
+    const items = words.map(w => ({ w: gloss[w][2] || w, text: T(gloss[w][0], gloss[w][1]) }));
+    const names = notesIn(text, no).filter(x => !words.includes(x.w.toLowerCase()));
+    return noteHtml(T('새 단어', 'New words'), items.concat(names));
   }
   function viewGrammar() {
     const off = db.settings.hideCourse || 0;
@@ -1393,7 +1397,8 @@
   const quizItem = q => Array.isArray(q[1])
     ? { p: q[0], o: q[1], i: q[2], show: q[1][q[2]], why: [q[3], q[4]] }
     : { p: q[0], a: q[1].split('|'), show: q[1].split('|')[0], why: [q[2], q[3]] };
-  const partItems = part => part.words ? part.words.map(wordItem).concat((part.use || []).map(quizItem)) : part.quiz.map(quizItem); // use: 단어를 문장 속에서 고르기 (more.js)
+  Object.keys(FINALS).forEach(c => FINALS[c] && FINALS[c].units.forEach(u => u.parts.forEach(p => { p.no = c * 100 + u.u; }))); // 도움말에서 배운 단어를 가릴 때 씀
+  const partItems = part => (part.words ? part.words.map(wordItem).concat((part.use || []).map(quizItem)) : part.quiz.map(quizItem)).map(x => Object.assign(x, { no: part.no })); // use: 단어를 문장 속에서 고르기 (more.js)
   function verbItems() { // 동사 변화표에서 문제를 만듦 (vos는 뺌)
     const { verbs, persons } = finData();
     return Object.keys(verbs).flatMap(v => persons.map((who, i) => ({ who, i })).filter(x => x.who !== 'vos')
@@ -1530,7 +1535,7 @@
       <div class="row end" style="margin-top:12px"><button type="button" class="primary" data-act="finnext">${T('다음', 'Next')}</button></div>`;
     return `<section class="panel">${head}
       <div class="toolbar">${back}<span class="muted">${esc(name)} · ${fin.n + 1} / ${total}</span></div>
-      <span class="qlabel">${label}</span><div class="prompt finprompt"${it.en ? '' : ' lang="es"'}>${esc(it.p)}</div>${body}${fb}</section>`;
+      <span class="qlabel">${label}</span><div class="prompt finprompt"${it.en ? '' : ' lang="es"'}>${esc(it.p)}</div>${it.en ? '' : noteHtml(T('도움말', 'Help'), notesIn(it.p, it.no || 0))}${body}${fb}</section>`;
   }
 
   // 숨긴 과정이 없을 때만 Spanish 1 / 2를 고름
