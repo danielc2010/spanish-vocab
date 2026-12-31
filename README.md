@@ -5,7 +5,7 @@ Quizlet에서 내보낸 단어를 붙여넣어 스페인어 단어를 외우는 
 
 ## 실행 방법
 
-1. `index.html`, `style.css`, `app.js`, `units.js`, `units2.js`, `grammar.js`, `grammar2.js`, `grammar3.js`, `gloss.js`, `notes.js`, `final1.js`, `final2.js`, `more.js`, `more2.js`, `pdf.js`를 같은 폴더에 둡니다.
+1. `index.html`, `style.css`, `app.js`, `units.js`, `units2.js`, `grammar.js`, `grammar2.js`, `grammar3.js`, `gloss.js`, `notes.js`, `final1.js`, `final2.js`, `more.js`, `more2.js`, `pdf.js`, `logo.svg`를 같은 폴더에 둡니다.
 2. `index.html`을 더블클릭해서 브라우저(Chrome, Edge, Safari, Firefox)로 엽니다.
 
 끝입니다. 처음 열면 교과서 0~9과 기본 단어장이 들어 있습니다(**Spanish 1 Unit 0 Vocab** ~ **Unit 9 Vocab**), 그리고 **Spanish 2 Unit 1 Vocab** ~ **Unit 10 Vocab**. 영어 뜻은 직접 붙인 것이라 수업에서 쓰는 표현과 다를 수 있습니다.
@@ -161,6 +161,7 @@ Anki처럼 단어마다 다음에 볼 날짜를 정합니다. **뒤집기**는 �
 ```
 index.html   화면 뼈대
 style.css    스타일 (모바일/PC 반응형, 다크 모드)
+logo.svg     위쪽 막대의 로고 (배경 투명). 브라우저 탭 아이콘은 favicon.svg
 app.js       저장, 가져오기/내보내기, 학습 모드, 자동 고침
 units.js     교과서 과별 기본 단어장
 grammar.js   문법 문제

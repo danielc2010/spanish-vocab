@@ -107,7 +107,7 @@ label { font-weight: 500; }
   display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; justify-content: space-between;
 }
 .brand { display: flex; align-items: center; gap: 10px; }
-.logo { display: block; width: 40px; height: 40px; border: 1px solid rgba(255, 246, 227, .35); border-radius: 10px; }
+.logo { display: block; width: 40px; height: 40px; }
 .brand-name { font-size: 22px; font-weight: 900; letter-spacing: -.02em; }
 .top-right { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .top select {
