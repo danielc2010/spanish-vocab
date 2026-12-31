@@ -1375,10 +1375,21 @@
   // 전체 복습: 모든 과의 문제를 섞어 20개씩. 맞힌 문제는 전부 끝날 때까지 다시 안 나옴 (db.settings.finSeen에 문제 번호 저장)
   const MIX = { 'mix-all': ['전부 섞기', 'Everything'], 'mix-words': ['단어만', 'Vocab only'], 'mix-quiz': ['문법만', 'Grammar only'] };
   const MIX_N = 20, EXAM_N = 30;
+  // 모의고사 1~3은 문제가 정해져 있고 서로 겹치지 않음. 'exam'은 매번 새로 섞음
+  const EXAMS = { exam1: ['모의고사 1', 'Practice final 1'], exam2: ['모의고사 2', 'Practice final 2'], exam3: ['모의고사 3', 'Practice final 3'], exam: ['랜덤 모의고사', 'Random practice final'] };
+  function fixedShuffle(a, seed) { // 언제 섞어도 같은 순서
+    const out = a.slice();
+    for (let i = out.length - 1; i > 0; i--) {
+      seed = (seed * 1103515245 + 12345) % 2147483648;
+      const j = Math.floor(seed / 2147483648 * (i + 1));
+      [out[i], out[j]] = [out[j], out[i]];
+    }
+    return out;
+  }
   let finPick = 1; // 둘 다 보일 때 고른 과정
   const finCourse = () => db.settings.hideCourse ? 3 - db.settings.hideCourse : finPick;
   const finData = () => FINALS[finCourse()];
-  const finKey = id => (id === 'exam' || id === 'verbs' || MIX[id]) && finCourse() === 2 ? id + '2' : id; // 점수 저장용 이름
+  const finKey = id => (EXAMS[id] || id === 'verbs' || MIX[id]) && finCourse() === 2 ? id + '2' : id; // 점수 저장용 이름
   const finOpen = new Set(); // 펼쳐 둔 과와 주제
   let finMode = 'study';     // study: 정리 / practice: 주제별 연습 / exam: 모의고사
   let fin = null;            // 푸는 중: { c: 과정, id, items, n, log, answered, input, retry }
@@ -1417,14 +1428,20 @@
       }
       items = shuffle(mixLeft(id)).slice(0, MIX_N);
     } else if (id === 'verbs') items = shuffle(verbItems()).slice(0, 20);
-    else if (id === 'exam') { // 단어 12문제 + 문법 18문제를 과마다 똑같이. 건너뛴 주제가 있으면 남은 것으로 채움
-      const live = finData().units.map(u => u.parts.filter(p => !finSkipped(p.id)));
-      const pools = k => live.map(ps => shuffle(ps.filter(p => p[k]).flatMap(partItems)));
-      const words = pools('words'), quiz = pools('quiz'), size = a => a.reduce((n, x) => n + x.length, 0);
+    else if (EXAMS[id]) { // 단어 12문제 + 문법 18문제를 과마다 똑같이. 건너뛴 주제가 있으면 남은 것으로 채움
+      const live = finData().units.map(u => u.parts.filter(p => !finSkipped(p.id))), turn = +id.slice(4);
+      const mixed = turn ? a => fixedShuffle(a, 7) : shuffle;
+      const pools = k => live.map(ps => mixed(ps.filter(p => p[k]).flatMap(partItems)));
+      const size = a => a.reduce((n, x) => n + x.length, 0);
+      let words = pools('words'), quiz = pools('quiz'), out;
       const W = size(words), Q = size(quiz), q = Math.min(EXAM_N - Math.min(12, W), Q), w = Math.min(EXAM_N - q, W);
-      const out = live.map(() => []);
       const deal = (from, n) => { for (let i = 0; n > 0; i = (i + 1) % from.length) if (from[i].length) { out[i].push(from[i].pop()); n--; } };
-      deal(words, w); deal(quiz, q);
+      for (let t = 1; t <= (turn || 1); t++) { // 앞 번호의 시험이 쓴 문제를 빼고 나눠 줌. 문제가 모자라면 처음부터 다시
+        if (size(words) < w) words = pools('words');
+        if (size(quiz) < q) quiz = pools('quiz');
+        out = live.map(() => []);
+        deal(words, w); deal(quiz, q);
+      }
       items = out.flatMap(x => shuffle(x));
     } else {
       const part = finParts().find(p => p.id === id);
@@ -1456,7 +1473,7 @@
       all[finKey(fin.id)] = mixSeen(fin.id).concat(it.k);
       save();
     }
-    if (fin.id === 'exam' && !fin.retry) return finNext(); // 모의고사는 끝나고 한꺼번에 채점
+    if (EXAMS[fin.id] && !fin.retry) return finNext(); // 모의고사는 끝나고 한꺼번에 채점
     render();
     const next = document.querySelector('[data-act="finnext"]');
     if (next) next.focus({ preventScroll: true });
@@ -1481,7 +1498,7 @@
 
   function finName() { // [한국어, 영어]
     const part = finParts().find(p => p.id === fin.id), mix = MIX[fin.id];
-    return part ? [].concat(part.name, part.name).slice(0, 2) : mix ? ['전체 복습 · ' + mix[0], 'Whole review · ' + mix[1]] : fin.id === 'verbs' ? ['동사 변화', 'Verb forms'] : ['모의고사', 'Practice final'];
+    return part ? [].concat(part.name, part.name).slice(0, 2) : mix ? ['전체 복습 · ' + mix[0], 'Whole review · ' + mix[1]] : fin.id === 'verbs' ? ['동사 변화', 'Verb forms'] : EXAMS[fin.id];
   }
   const finAsk = it => it.en ? ['스페인어로 쓰세요', 'Write it in Spanish'] : it.o ? ['알맞은 답을 고르세요', 'Choose the answer'] : fin.id === 'verbs' ? finData().verbAsk || ['현재형을 쓰세요', 'Write the present tense'] : ['빈칸에 들어갈 말을 쓰세요', 'Type what goes in the blank'];
   // 결과를 PDF로 저장: 점수, 모든 문제, 내 답, 정답, 설명. PDF 글꼴에 한글이 없어서 항상 영어로 만듦
@@ -1551,10 +1568,12 @@
     const best = id => bestOf(id) == null ? '' : ` <span class="st ${bestOf(id) >= 80 ? 'done' : 'learn'}">${T('최고', 'Best')} ${bestOf(id)}%</span>`;
     if (finMode === 'exam') {
       const n = Math.min(EXAM_N, mixPool('mix-all').length), some = finLive().length < finParts().length;
-      if (some) return `<section class="panel">${nav}<p style="margin-top:16px">${n ? T(`${n}문제: 건너뛴 주제를 빼고 매번 새로 섞여 나와요. 채점은 다 푼 뒤에 해요.`, `${n} question${n === 1 ? '' : 's'} from the sections you haven't skipped, mixed fresh every time. You see your score and mistakes at the end.`) : T('모든 주제를 건너뛰었어요. 연습에서 하나 이상 되돌리세요.', 'You skipped every section. Bring at least one back under Practice.')}</p>
-        <div class="row"><button type="button" class="primary" data-act="finstart" data-k="exam"${n ? '' : ' disabled'}>${T('시작', 'Start')}</button>${best('exam')}</div></section>`;
-      return `<section class="panel">${nav}<p style="margin-top:16px">${T('30문제: 과마다 단어 4개와 문법 6개가 매번 새로 섞여 나와요. 채점은 다 푼 뒤에 해요.', '30 questions: 4 vocab and 6 grammar from each unit, mixed fresh every time. You see your score and mistakes at the end.')}</p>
-        <div class="row"><button type="button" class="primary" data-act="finstart" data-k="exam">${T('시작', 'Start')}</button>${best('exam')}</div></section>`;
+      const about = !n ? T('모든 주제를 건너뛰었어요. 연습에서 하나 이상 되돌리세요.', 'You skipped every section. Bring at least one back under Practice.')
+        : some ? T(`한 시험에 ${n}문제예요. 건너뛴 주제는 나오지 않아요. 채점은 다 푼 뒤에 해요.`, `${n} question${n === 1 ? '' : 's'} each, only from the sections you haven't skipped. You see your score and mistakes at the end.`)
+        : T('한 시험에 30문제: 과마다 단어 4개와 문법 6개예요. 1, 2, 3은 서로 다른 문제예요. 채점은 다 푼 뒤에 해요.', '30 questions each: 4 vocab and 6 grammar from each unit. Tests 1, 2 and 3 have different questions. You see your score and mistakes at the end.');
+      const sub = id => id === 'exam' ? T('매번 새로 섞음', 'New mix every time') : T(`${n}문제`, `${n} questions`);
+      return `<section class="panel">${nav}<p style="margin-top:16px">${about}</p>
+        <div class="gtopics">${Object.keys(EXAMS).map(id => `<button type="button" data-act="finstart" data-k="${id}"${n ? '' : ' disabled'}>${L(EXAMS[id])} <span class="muted">${sub(id)}</span>${best(id)}</button>`).join('')}</div></section>`;
     }
     const table = t => `<div class="scroll"><table class="fintable"><thead><tr>${t.head.map(h => `<th>${rich(h)}</th>`).join('')}</tr></thead><tbody>${t.rows.map(r => `<tr>${r.map(c => `<td>${rich(c)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
     const study = p => `<div class="finbody">${(p.notes || []).map(n => `<p>${rich(n)}</p>`).join('')}${p.table ? table(p.table) : ''}
@@ -1602,10 +1621,10 @@
     'mix-words': [['전체 단어 복습', 'All vocab, mixed'], ['2~4과 단어 20문제', '20 words from Units 2–4'], 'mix-words'],
     'mix-quiz': [['전체 문법 복습', 'All grammar, mixed'], ['2~4과 문법 20문제', '20 grammar questions from Units 2–4'], 'mix-quiz'],
     write: [['직접 써 보기', 'Write your own'], ['질문에 스페인어로 답을 쓰고 예시와 비교한 뒤 동그라미를 누르세요.', 'Answer each question in Spanish, compare with the sample, then tap the circle.']],
-    exam1: [['모의고사 1', 'Practice final 1'], ['30문제. 끝나면 "틀린 것만 다시"도 해 보세요.', '30 questions. Use Retry missed when you finish.'], 'exam'],
+    exam1: [['모의고사 1', 'Practice final 1'], ['30문제. 끝나면 "틀린 것만 다시"도 해 보세요.', '30 questions. Use Retry missed when you finish.'], 'exam1'],
     weak: [['약한 주제 다시', 'Fix your weak topics'], ['80%보다 낮은 주제를 다시 연습한 뒤 동그라미를 누르세요.', 'Practice the topics below 80% again, then tap the circle.']],
     'mix-all': [['전부 섞기', 'Everything, mixed'], ['단어와 문법을 섞어서 20문제', '20 questions, vocab and grammar together'], 'mix-all'],
-    exam2: [['모의고사 2', 'Practice final 2'], ['새로 섞은 30문제. 첫 점수와 비교해 보세요.', '30 fresh questions. Compare with your first score.'], 'exam']
+    exam2: [['모의고사 2', 'Practice final 2'], ['새로 섞은 30문제. 첫 점수와 비교해 보세요.', '30 fresh questions. Compare with your first score.'], 'exam2']
   };
   const ROAD_LEN = 14;
   const ROAD_EXAM = Date.UTC(2027, 0, 11) / 864e5; // 시험 날: 2027년 1월 11일 (고정)
@@ -1638,7 +1657,7 @@
   // 연습이나 모의고사를 끝까지 풀었을 때. 기말 탭에서 풀어도 같은 주제는 표시됨
   function roadMark(pct) {
     const done = roadNow().done;
-    const key = roadRun || (fin.id !== 'exam' ? fin.id : done.exam1 == null ? 'exam1' : 'exam2');
+    const key = roadRun || (fin.id !== 'exam' && fin.id !== 'exam3' ? fin.id : done.exam1 == null ? 'exam1' : 'exam2');
     if (!roadPlan(fin.c).some(t => t.includes(key))) return;
     roadEdit(r => { r.done[key] = Math.max(+r.done[key] || 0, pct); });
   }
