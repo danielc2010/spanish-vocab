@@ -4,19 +4,19 @@
    quiz:  직접 입력 [문장, '정답|다른 정답', 설명ko, 설명en]
           객관식    [문장, [보기], 정답 번호, 설명ko, 설명en] */
 (function () {
-  const persons = ['yo', 'tú', 'vos', 'él / ella / usted', 'nosotros/as', 'vosotros/as', 'ellos/as / ustedes'];
+  const persons = ['yo', 'tú', 'él / ella / usted', 'nosotros/as', 'vosotros/as', 'ellos/as / ustedes'];
   const verbs = {
-    hablar: ['to speak', 'hablo', 'hablas', 'hablás', 'habla', 'hablamos', 'habláis', 'hablan'],
-    comprender: ['to understand', 'comprendo', 'comprendes', 'comprendés', 'comprende', 'comprendemos', 'comprendéis', 'comprenden'],
-    escribir: ['to write', 'escribo', 'escribes', 'escribís', 'escribe', 'escribimos', 'escribís', 'escriben'],
-    hacer: ['to do, make', 'hago', 'haces', 'hacés', 'hace', 'hacemos', 'hacéis', 'hacen'],
-    querer: ['to want', 'quiero', 'quieres', 'querés', 'quiere', 'queremos', 'queréis', 'quieren'],
-    ser: ['to be', 'soy', 'eres', 'sos', 'es', 'somos', 'sois', 'son'],
-    estar: ['to be (location)', 'estoy', 'estás', 'estás', 'está', 'estamos', 'estáis', 'están'],
-    tener: ['to have', 'tengo', 'tienes', 'tenés', 'tiene', 'tenemos', 'tenéis', 'tienen'],
-    preferir: ['to prefer', 'prefiero', 'prefieres', 'preferís', 'prefiere', 'preferimos', 'preferís', 'prefieren'],
-    ir: ['to go', 'voy', 'vas', 'vas', 'va', 'vamos', 'vais', 'van'],
-    llevar: ['to wear, carry', 'llevo', 'llevas', 'llevás', 'lleva', 'llevamos', 'lleváis', 'llevan']
+    hablar: ['to speak', 'hablo', 'hablas', 'habla', 'hablamos', 'habláis', 'hablan'],
+    comprender: ['to understand', 'comprendo', 'comprendes', 'comprende', 'comprendemos', 'comprendéis', 'comprenden'],
+    escribir: ['to write', 'escribo', 'escribes', 'escribe', 'escribimos', 'escribís', 'escriben'],
+    hacer: ['to do, make', 'hago', 'haces', 'hace', 'hacemos', 'hacéis', 'hacen'],
+    querer: ['to want', 'quiero', 'quieres', 'quiere', 'queremos', 'queréis', 'quieren'],
+    ser: ['to be', 'soy', 'eres', 'es', 'somos', 'sois', 'son'],
+    estar: ['to be (location)', 'estoy', 'estás', 'está', 'estamos', 'estáis', 'están'],
+    tener: ['to have', 'tengo', 'tienes', 'tiene', 'tenemos', 'tenéis', 'tienen'],
+    preferir: ['to prefer', 'prefiero', 'prefieres', 'prefiere', 'preferimos', 'preferís', 'prefieren'],
+    ir: ['to go', 'voy', 'vas', 'va', 'vamos', 'vais', 'van'],
+    llevar: ['to wear, carry', 'llevo', 'llevas', 'lleva', 'llevamos', 'lleváis', 'llevan']
   };
   const verbTable = (...names) => ({
     head: [['주어', 'Subject'], ...names],
@@ -76,7 +76,7 @@
         { id: 'g2-verbs', name: ['현재형과 querer + 동사 원형', 'Present tense and querer + infinitive'],
           notes: [['-ar, -er, -ir을 떼고 주어에 맞는 어미를 붙여요. hacer는 yo만 **hago**, querer는 nosotros·vosotros 빼고 **e → ie**.', 'Drop -ar, -er or -ir and add the ending. hacer has an irregular yo form, **hago**. querer changes **e → ie** except with nosotros and vosotros.'],
             ['계획: **querer(활용) + 동사 원형**. Quiero **leer**. (Quiero leo ✗)', 'Plans: **conjugated querer + infinitive**. Quiero **leer**. (Quiero leo ✗)'],
-            ['**vos**는 중남미 일부에서 쓰는 "너"예요. vosotros와 ustedes는 "너희/여러분".', '**vos** is "you" (one person) in parts of Latin America. vosotros and ustedes are plural.']],
+            ['**vosotros**와 **ustedes**는 둘 다 "너희/여러분"이에요. vosotros는 스페인에서 친한 사이에 써요.', '**vosotros** and **ustedes** both mean "you" for a group. vosotros is used in Spain with people you know well.']],
           table: verbTable('hablar', 'comprender', 'escribir', 'hacer', 'querer'),
           quiz: [
             ['Yo ___ fotos en la playa. (hacer)', 'hago', 'yo → hago (불규칙)', 'yo → hago (irregular)'],

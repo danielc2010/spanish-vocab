@@ -474,14 +474,14 @@
       (c.term.match(WORD_RE) || []).forEach(addMine);
       variants(c.term).forEach(v => (v.match(WORD_RE) || []).forEach(addMine));
     }));
-    // 기말 문제의 정답도 넣음 (맞는 답에 밑줄이 안 생기게). vos 형태는 문제에 안 나와서 뺌
+    // 기말 문제의 정답도 넣음 (맞는 답에 밑줄이 안 생기게)
     const addFinal = es => finForms(es).forEach(f => (f.match(WORD_RE) || []).forEach(addWord));
     [window.FINAL, window.FINAL2].filter(Boolean).forEach(f => {
       f.units.forEach(u => u.parts.forEach(p => {
         (p.words || []).forEach(w => addFinal(w.split('|')[0]));
         (p.quiz || []).forEach(q => { if (typeof q[1] === 'string') q[1].split('|').forEach(addFinal); });
       }));
-      Object.values(f.verbs).forEach(v => f.persons.forEach((who, i) => { if (who !== 'vos') addFinal(v[i + 1]); }));
+      Object.values(f.verbs).forEach(v => v.slice(1).forEach(addFinal));
     });
     // 철자 추천용 단어 목록: 악센트 뗀 철자 → 올바른 형태들
     VOCAB = [];
@@ -1410,10 +1410,9 @@
     : { p: q[0], a: q[1].split('|'), show: q[1].split('|')[0], why: [q[2], q[3]] };
   Object.keys(FINALS).forEach(c => FINALS[c] && FINALS[c].units.forEach(u => u.parts.forEach(p => { p.no = c * 100 + u.u; }))); // 도움말에서 배운 단어를 가릴 때 씀
   const partItems = part => (part.words ? part.words.map(wordItem).concat((part.use || []).map(quizItem)) : part.quiz.map(quizItem)).map(x => Object.assign(x, { no: part.no })); // use: 단어를 문장 속에서 고르기 (more.js)
-  function verbItems() { // 동사 변화표에서 문제를 만듦 (vos는 뺌)
+  function verbItems() { // 동사 변화표에서 문제를 만듦
     const { verbs, persons } = finData();
-    return Object.keys(verbs).flatMap(v => persons.map((who, i) => ({ who, i })).filter(x => x.who !== 'vos')
-      .map(x => ({ p: x.who + ' · ' + v, a: [verbs[v][x.i + 1]], show: verbs[v][x.i + 1], why: [v + ' = ' + verbs[v][0], v + ' = ' + verbs[v][0]] })));
+    return Object.keys(verbs).flatMap(v => persons.map((who, i) => ({ p: who + ' · ' + v, a: [verbs[v][i + 1]], show: verbs[v][i + 1], why: [v + ' = ' + verbs[v][0], v + ' = ' + verbs[v][0]] })));
   }
   const mixPool = id => finLive().filter(p => id === 'mix-all' || (id === 'mix-words' ? p.words : p.quiz))
     .flatMap(p => partItems(p).map((x, i) => Object.assign(x, { k: p.id + '#' + i })));

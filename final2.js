@@ -1,7 +1,7 @@
 /* Spanish 2 Q2 기말고사 대비 (2~4과). 선생님 학습 가이드가 다루는 범위를 따라 새로 쓴 정리와 문제.
    형식은 final1.js와 같음. 동사 변화 연습은 단순 과거(pretérito indefinido) */
 (function () {
-  const persons = ['yo', 'tú / vos', 'él / ella / usted', 'nosotros/as', 'vosotros/as', 'ellos/as / ustedes'];
+  const persons = ['yo', 'tú', 'él / ella / usted', 'nosotros/as', 'vosotros/as', 'ellos/as / ustedes'];
   const verbs = {
     visitar: ['to visit', 'visité', 'visitaste', 'visitó', 'visitamos', 'visitasteis', 'visitaron'],
     nacer: ['to be born', 'nací', 'naciste', 'nació', 'nacimos', 'nacisteis', 'nacieron'],
@@ -171,7 +171,7 @@
           ] },
         { id: 'b3-poss', name: ['una amiga mía', 'una amiga mía'],
           table: { head: [['누구의', 'Owner'], ['단수', 'Singular'], ['복수', 'Plural']], rows: [
-            ['yo', '**mío/a**', '**míos/as**'], ['tú / vos', '**tuyo/a**', '**tuyos/as**'], ['él / ella / usted', '**suyo/a**', '**suyos/as**'], ['nosotros/as', '**nuestro/a**', '**nuestros/as**'], ['vosotros/as', '**vuestro/a**', '**vuestros/as**'], ['ellos/as / ustedes', '**suyo/a**', '**suyos/as**']] },
+            ['yo', '**mío/a**', '**míos/as**'], ['tú', '**tuyo/a**', '**tuyos/as**'], ['él / ella / usted', '**suyo/a**', '**suyos/as**'], ['nosotros/as', '**nuestro/a**', '**nuestros/as**'], ['vosotros/as', '**vuestro/a**', '**vuestros/as**'], ['ellos/as / ustedes', '**suyo/a**', '**suyos/as**']] },
           notes: [['명사 앞은 **mi**, 뒤는 **mío/a**: Es **mi** prima. = Es una prima **mía**.', '**mi** goes before the noun, **mío/a** after it: Es **mi** prima. Es una prima **mía**.'], ['주인이 아니라 명사에 맞춰요: Pablo dice: «Es una amiga **mía**».', 'Match the noun, not the owner: Pablo dice: «Es una amiga **mía**».']],
           quiz: [
             ['Clara es una amiga ___. (of mine)', 'mía', 'amiga에 맞춤 → mía', 'It matches amiga: mía'],
@@ -186,7 +186,7 @@
             ['yo', '**me parezco**', '**me llevo**'], ['tú', '**te pareces**', '**te llevas**'], ['él / ella / usted', '**se parece**', '**se lleva**'], ['nosotros/as', '**nos parecemos**', '**nos llevamos**'], ['vosotros/as', '**os parecéis**', '**os lleváis**'], ['ellos/as / ustedes', '**se parecen**', '**se llevan**']] },
           notes: [['**parecerse a** + 사람: Se parece **a** su tío. **parecerse en** + 특징: Se parecen **en** la boca.', '**parecerse a** + person: Se parece **a** su tío. **parecerse en** + feature: Se parecen **en** la boca.'],
             ['비슷하다: Tienen la boca **parecida**. 똑같다: Tienen **la misma** boca. ~같다: Es **como** su tío.', 'Similar: Tienen la boca **parecida**. The same: Tienen **la misma** boca. Like: Es **como** su tío.'],
-            ['**llevarse bien / mal con** = ~와 사이가 좋다 / 나쁘다. vos: te parecés, te llevás.', '**llevarse bien / mal con** = to get along well / badly with. With vos: te parecés, te llevás.']],
+            ['**llevarse bien / mal con** = ~와 사이가 좋다 / 나쁘다.', '**llevarse bien / mal con** = to get along well / badly with.']],
           quiz: [
             ['Yo ___ a mi abuela. (parecerse)', 'me parezco', 'yo → me parezco', 'yo → me parezco'],
             ['Mis hermanos y yo ___ mucho. (parecerse)', 'nos parecemos', 'nosotros → nos parecemos', 'nosotros → nos parecemos'],
@@ -258,7 +258,7 @@
           ] },
         { id: 'b4-mine', name: ['el mío, la tuya', 'el mío, la tuya'],
           table: { head: [['누구의', 'Owner'], 'el piso', 'la casa', 'los pisos', 'las casas'], rows: [
-            ['yo', '**el mío**', '**la mía**', '**los míos**', '**las mías**'], ['tú / vos', '**el tuyo**', '**la tuya**', '**los tuyos**', '**las tuyas**'], ['él / ella / usted', '**el suyo**', '**la suya**', '**los suyos**', '**las suyas**'], ['nosotros/as', '**el nuestro**', '**la nuestra**', '**los nuestros**', '**las nuestras**'], ['vosotros/as', '**el vuestro**', '**la vuestra**', '**los vuestros**', '**las vuestras**'], ['ellos/as / ustedes', '**el suyo**', '**la suya**', '**los suyos**', '**las suyas**']] },
+            ['yo', '**el mío**', '**la mía**', '**los míos**', '**las mías**'], ['tú', '**el tuyo**', '**la tuya**', '**los tuyos**', '**las tuyas**'], ['él / ella / usted', '**el suyo**', '**la suya**', '**los suyos**', '**las suyas**'], ['nosotros/as', '**el nuestro**', '**la nuestra**', '**los nuestros**', '**las nuestras**'], ['vosotros/as', '**el vuestro**', '**la vuestra**', '**los vuestros**', '**las vuestras**'], ['ellos/as / ustedes', '**el suyo**', '**la suya**', '**los suyos**', '**las suyas**']] },
           notes: [['명사를 반복하지 않으려고 써요. 관사와 소유사를 **물건**에 맞춰요: Tu sofá es nuevo; **el mío** es viejo.', 'Use them to avoid repeating a noun. Match the **thing** owned: Tu sofá es nuevo; **el mío** es viejo.'], ['el suyo가 누구 것인지 헷갈리면: **el de** Raúl, **el de** ellas.', 'If el suyo is unclear, say **el de** Raúl or **el de** ellas.']],
           quiz: [
             ['Mi habitación es grande. ¿Y ___? (yours, tú)', 'la tuya', 'habitación은 여성 → la tuya', 'habitación is feminine: la tuya'],

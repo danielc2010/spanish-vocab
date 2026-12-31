@@ -191,7 +191,7 @@
     ],
     's2-possessive': [
       ['Tus zapatos son negros y ___ son blancos. (yo)', ['los míos', 'las mías', 'el mío', 'mis'], 0, 'zapatos는 남성 복수 → los míos', 'zapatos is masculine plural → los míos'],
-      ['Mi calle es ancha. ¿Cómo es ___? (vosotros)', ['el vuestro', 'vuestra', 'la vuestra', 'la vos'], 2, 'calle는 여성 → la vuestra', 'calle is feminine → la vuestra']
+      ['Mi calle es ancha. ¿Cómo es ___? (vosotros)', ['el vuestro', 'vuestra', 'la vuestra', 'las vuestras'], 2, 'calle는 여성 → la vuestra', 'calle is feminine → la vuestra']
     ],
     's2-gustar2': [
       ['A mis padres les ___ las casas antiguas.', ['encanta', 'encantan', 'encantamos', 'encanto'], 1, '복수 → encantan', 'Plural → encantan'],

@@ -585,11 +585,11 @@ El armario es ___ madera. | de / en / con / a | ser de + 재료 | ser de + mater
   };
 
   /* ================= 동사 변화 추가 ================= */
-  const verbs1 = { // yo, tú, vos, él, nosotros, vosotros, ellos
-    comprar: ['to buy', 'compro', 'compras', 'comprás', 'compra', 'compramos', 'compráis', 'compran'],
-    aprender: ['to learn', 'aprendo', 'aprendes', 'aprendés', 'aprende', 'aprendemos', 'aprendéis', 'aprenden'],
-    salir: ['to go out', 'salgo', 'sales', 'salís', 'sale', 'salimos', 'salís', 'salen'],
-    ver: ['to see, watch', 'veo', 'ves', 'ves', 've', 'vemos', 'veis', 'ven']
+  const verbs1 = { // yo, tú, él, nosotros, vosotros, ellos
+    comprar: ['to buy', 'compro', 'compras', 'compra', 'compramos', 'compráis', 'compran'],
+    aprender: ['to learn', 'aprendo', 'aprendes', 'aprende', 'aprendemos', 'aprendéis', 'aprenden'],
+    salir: ['to go out', 'salgo', 'sales', 'sale', 'salimos', 'salís', 'salen'],
+    ver: ['to see, watch', 'veo', 'ves', 've', 'vemos', 'veis', 'ven']
   };
   const verbs2 = { // yo, tú, él, nosotros, vosotros, ellos (단순 과거)
     ganar: ['to win', 'gané', 'ganaste', 'ganó', 'ganamos', 'ganasteis', 'ganaron'],
