@@ -1415,7 +1415,7 @@
     return Object.keys(verbs).flatMap(v => persons.map((who, i) => ({ p: who + ' · ' + v, a: [verbs[v][i + 1]], show: verbs[v][i + 1], why: [v + ' = ' + verbs[v][0], v + ' = ' + verbs[v][0]] })));
   }
   const mixPool = id => finLive().filter(p => id === 'mix-all' || (id === 'mix-words' ? p.words : p.quiz))
-    .flatMap(p => partItems(p).map((x, i) => Object.assign(x, { k: p.id + '#' + i })));
+    .flatMap(p => partItems(p).map((x, i) => Object.assign(x, { k: p.id + '#' + (p.rev || '') + i })));
   const mixSeen = id => (db.settings.finSeen || {})[finKey(id)] || [];
   const mixLeft = id => { const seen = new Set(mixSeen(id)); return mixPool(id).filter(x => !seen.has(x.k)); };
   function startFinal(id) {

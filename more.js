@@ -2,6 +2,7 @@
    한 줄에 한 문제:  문장 | 답 | 설명ko | 설명en   (설명이 하나면 두 언어에 같이 씀)
    객관식:    답 자리에 '정답 / 오답 / 오답 / 오답'. 정답을 맨 앞에 쓰면 자리는 알아서 섞임
    직접 입력: 답 자리에 '정답' 또는 '정답 ; 다른 정답'
+   그 과까지 배운 단어만 쓰기 (Spanish 2는 Spanish 1 단어를 모두 배웠다고 봄). 오답 보기도 마찬가지
    새 문제는 줄 끝에만 추가하기: 맞힌 문제를 순서로 기억하므로 중간에 넣으면 기록이 밀림 */
 window.QLINES = text => text.trim().split('\n').map((line, n) => {
   const [ask, answer, ko, en = ko] = line.split(' | ').map(x => x.trim());
@@ -16,15 +17,15 @@ window.QLINES = text => text.trim().split('\n').map((line, n) => {
   const quiz = {
     /* ---------- Spanish 1 · 2과 ---------- */
     'g2-prep': `
-Los domingos vamos ___ museo. | al / a / a la / de | a + el = al
+Nosotros vamos ___ museo. | al / a / a la / de | a + el = al
 Quiero ir ___ una exposición. | a / al / a la / de | una 앞에서는 a만 | Before una, use just a
-Esta tarde voy ___ compras. | de / a / al / con | ir de compras
+Yo voy ___ compras. | de / a / al / con | ir de compras
 Marta sale ___ sus amigas. | con / de / al / a la | 사람과 함께 → con | With people: con
-Mi hermano juega ___ videojuegos. | a / al / de / a la | jugar a videojuegos
-Juan juega ___ fútbol los sábados. | al / a la / de / a | jugar a + el fútbol = al
+Mi amigo juega ___ videojuegos. | a / al / de / a la | jugar a videojuegos
+Juan juega ___ fútbol con Ana. | al / a la / de / a | jugar a + el fútbol = al
 Quiero aprender ___ tocar la guitarra. | a / al / de / en | aprender a + 동사 원형 | aprender a + infinitive
-Este fin de semana vamos ___ excursión. | de / al / con / a la | ir de excursión
-Mis amigos salen ___ bailar los viernes. | a / de / al / con | salir a + 동사 원형 | salir a + infinitive
+Nosotros vamos ___ excursión. | de / al / con / a la | ir de excursión
+Mis amigos salen ___ bailar. | a / de / al / con | salir a + 동사 원형 | salir a + infinitive
 Quiero visitar ___ mis amigos. | a / al / de / en | 사람을 방문할 때 → visitar a | Visiting people: visitar a
 Quiero ir ___ playa. (to the) | a la | la playa → a la
 Esta noche voy ___ concierto. (to a) | a un | un concierto → a un
@@ -44,12 +45,12 @@ ___ curso (a) | un | 남성 단수 → un | Masculine singular: un
 ¿Qué palabra es femenina? | foto / idioma / clima / sistema | la foto. 나머지는 -a로 끝나도 남성 | la foto. The others are masculine even though they end in -a
 ¿Qué palabra es masculina? | sofá / mano / moto / serie | el sofá. 나머지는 여성 | el sofá. The others are feminine`,
     'g2-verbs': `
-Yo ___ la radio por la mañana. (escuchar) | escucho | yo → -o
-Tú ___ español muy bien. (hablar) | hablas | tú, -ar → -as
+Yo ___ la radio en español. (escuchar) | escucho | yo → -o
+Tú ___ español con nativos. (hablar) | hablas | tú, -ar → -as
 Nosotros ___ fotos en el museo. (hacer) | hacemos | nosotros, -er → -emos
-Mis hermanos ___ un curso de teatro. (hacer) | hacen | ellos, -er → -en
+Mis amigos ___ un curso de teatro. (hacer) | hacen | ellos, -er → -en
 Vosotros ___ tres idiomas. (hablar) | habláis | vosotros, -ar → -áis
-Yo no ___ el texto. (comprender) | comprendo | yo → -o
+Yo no ___ el texto. (leer) | leo | yo → -o
 Ellas ___ salir de noche. (querer) | quieren | ellas → quieren (e → ie)
 ¿Vosotras ___ ir al teatro? (querer) | queréis | vosotras는 어간이 안 바뀜 | No stem change with vosotras
 Usted ___ un mensaje. (escribir) | escribe | usted → -e
@@ -59,73 +60,73 @@ Yo ___ un diario. (escribir) | escribo | yo → -o
 Marta quiere ___ una película. | ver / ve / ves / veo | querer 뒤에는 동사 원형 | Use the infinitive after querer
 Nosotros ___ visitar Perú. | queremos / quieremos / quieren / quiere | nosotros는 어간이 안 바뀜 | No stem change with nosotros`,
     'g2-why': `
-Estudio español ___ mis abuelos. | por / porque / por qué / que | 이유 + 명사 → por | Reason + noun: por
+Estudio español ___ mis amigos. | por / porque / por qué / que | 이유 + 명사 → por | Reason + noun: por
 Quiero ir a Italia ___ aprender italiano. | para / porque / por qué / que | 목적 + 동사 원형 → para | Purpose + infinitive: para
-Veo series en español ___ son divertidas. | porque / para / por / por qué | 활용한 동사 앞 → porque | Before a conjugated verb: porque
+Veo series en español ___ quiero aprender. | porque / para / por / por qué | 활용한 동사 앞 → porque | Before a conjugated verb: porque
 Leo el periódico ___ practicar el español. | para / porque / por qué / que | 목적 + 동사 원형 → para | Purpose + infinitive: para
-¿___ quieres ir a México? — Porque tengo amigos allí. | Por qué / Porque / Para / Por | 질문은 두 단어: por qué | The question is two words: por qué
-— ¿Por qué estudias ruso? — ___ quiero viajar a Rusia. | Porque / Por qué / Para / Por | 대답은 한 단어: porque | The answer is one word: porque
+¿___ quieres ir a México? — Porque quiero hablar español. | Por qué / Porque / Para / Por | 질문은 두 단어: por qué | The question is two words: por qué
+— ¿Por qué estudias ruso? — ___ quiero vivir en Rusia. | Porque / Por qué / Para / Por | 대답은 한 단어: porque | The answer is one word: porque
 Hago un intercambio ___ hablar con nativos. | para / porque / por qué / que | 목적 + 동사 원형 → para | Purpose + infinitive: para
 Quiero visitar Barcelona ___ el arte. | por / porque / por qué / que | 이유 + 명사 → por | Reason + noun: por
-Estudio chino ___ mi madre es de China. | porque / por / para / por qué | 활용한 동사 앞 → porque | Before a conjugated verb: porque
+Estudio chino ___ quiero vivir en China. | porque / por / para / por qué | 활용한 동사 앞 → porque | Before a conjugated verb: porque
 Quiero vivir en Sevilla ___ la música. | por / porque / por qué / que | 이유 + 명사 → por | Reason + noun: por
 Escucho pódcast ___ aprender español. (in order to) | para | 목적 + 동사 원형 → para | Purpose + infinitive: para
-Hoy no salgo ___ tengo que estudiar. (because) | porque | 활용한 동사 앞 → porque | Before a conjugated verb: porque`,
+No salgo ___ tengo que estudiar. (because) | porque | 활용한 동사 앞 → porque | Before a conjugated verb: porque`,
 
     /* ---------- Spanish 1 · 3과 ---------- */
     'g3-be': `
 En la ciudad ___ un museo. | hay / está / es / son | un museo: 존재 → hay | un museo exists: hay
 Las playas ___ en el sur. | están / son / hay / está | 복수의 위치 → están | Plural location: están
 ¿Dónde ___ la cordillera? | está / hay / es / están | 위치 → está | Location: está
-Perú ___ un país. | es / está / hay / son | 무엇인지 → es | What it is: es
+Cuba ___ una isla. | es / está / hay / son | 무엇인지 → es | What it is: es
 En el bosque ___ tres lagos. | hay / están / son / es | 숫자 + 명사: 존재 → hay | A number of things exist: hay
-Los ríos ___ largos. | son / están / hay / es | 복수의 특징 → son | Plural description: son
-La capital ___ en el centro del país. | está / es / hay / son | 위치 → está | Location: está
+Los ríos ___ fríos. | son / están / hay / es | 복수의 특징 → son | Plural description: son
+La capital ___ en el norte de la isla. | está / es / hay / son | 위치 → está | Location: está
 El español ___ la lengua oficial. | es / está / hay / son | 무엇인지 → es | What it is: es
 En la isla no ___ desiertos. | hay / están / son / está | 존재하지 않음 → no hay | They don't exist: no hay
-La isla ___ pequeña. | es / está / hay / son | 특징 → es | What it is like: es
+La isla ___ tropical. | es / está / hay / son | 특징 → es | What it is like: es
 ¿Vosotros ___ en la montaña? (estar) | estáis | vosotros → estáis
 Tú ___ en el sur. (estar) | estás | tú → estás
-¿Qué frase es correcta? | Hay un volcán. / Hay el volcán. / Está un volcán. / Hay los volcanes. | hay 뒤에는 el, la, los, las가 오지 않음 | el, la, los, las never follow hay`,
+En la isla ___. | hay un volcán / hay el volcán / está un volcán / hay los volcanes | hay 뒤에는 el, la, los, las가 오지 않음 | el, la, los, las never follow hay`,
     'g3-muy': `
 La montaña es ___ alta. | muy / mucho / mucha / muchas | 형용사 앞 → muy | Before an adjective: muy
 En invierno nieva ___. | mucho / muy / mucha / muchos | 동사 뒤 → mucho | After a verb: mucho
 En Brasil hay ___ selvas. | muchas / muchos / mucha / muy | 여성 복수 → muchas | Feminine plural: muchas
 El clima es ___ húmedo. | muy / mucho / muchos / mucha | 형용사 앞 → muy | Before an adjective: muy
-Hoy hace ___ frío. | mucho / muy / mucha / muchos | hace 뒤의 frío는 명사 → mucho | After hace, frío is a noun: mucho
+En invierno hace ___ frío. | mucho / muy / mucha / muchos | hace 뒤의 frío는 명사 → mucho | After hace, frío is a noun: mucho
 En el norte hay ___ ríos. | muchos / muchas / mucho / muy | 남성 복수 → muchos | Masculine plural: muchos
 En esta ciudad hay ___ vida nocturna. | mucha / mucho / muchas / muy | vida는 여성 단수 → mucha | vida is feminine singular: mucha
-Los lagos son ___ bonitos. | muy / muchos / mucho / muchas | 형용사 앞 → muy (안 바뀜) | Before an adjective: muy (never changes)
-Mis amigos viajan ___. | mucho / muy / muchos / muchas | 동사 뒤 → mucho | After a verb: mucho
-Hoy hay ___ nubes. (many) | muchas | nubes는 여성 복수 | nubes is feminine plural
+Los lagos son ___ fríos. | muy / muchos / mucho / muchas | 형용사 앞 → muy (안 바뀜) | Before an adjective: muy (never changes)
+Mis amigos estudian ___. | mucho / muy / muchos / muchas | 동사 뒤 → mucho | After a verb: mucho
+En la costa hay ___ nubes. (many) | muchas | nubes는 여성 복수 | nubes is feminine plural
 En la costa hace ___ viento. (a lot of) | mucho | viento는 남성 단수 | viento is masculine singular
 El desierto es ___ seco. (very) | muy | 형용사 앞 → muy | Before an adjective: muy`,
     'g3-sup': `
-Es ___ del país. (the biggest city) | la ciudad más grande | la + ciudad + más + grande
-Es ___ del mundo. (the driest desert) | el desierto más seco | el + desierto + más + seco
-Son ___ de la isla. (the prettiest beaches) | las playas más bonitas | 여성 복수 → las … bonitas | Feminine plural: las … bonitas
-Es ___ de Europa. (the highest mountain) | la montaña más alta | la + montaña + más + alta
-Son ___ del país. (the longest rivers) | los ríos más largos | 남성 복수 → los … largos | Masculine plural: los … largos
-Es el lago más grande ___ país. | del / de / en el / que el | de + el país = del
-Son las islas más bonitas ___ Pacífico. | del / de / en / que | de + el Pacífico = del
-Es ___ volcán más alto de Chile. | el / la / lo / los | volcán은 남성 단수 | volcán is masculine singular
-Es la montaña ___ alta del mundo. | más / muy / mucho / mucha | 최상급 → más | Superlative: más
-the most typical dish in Peru = ___ | el plato más típico de Perú / el más plato típico de Perú / el plato más típico en Perú / el plato muy típico de Perú | 관사 + 명사 + más + 형용사 + de | article + noun + más + adjective + de
-Son los pueblos más bonitos ___ la costa. | de / del / en / que | 최상급 뒤에는 de | Use de after a superlative
-Son ___ ciudades más grandes de España. | las / los / la / unas | 여성 복수 → las | Feminine plural: las`,
+Es ___ del sur. (the warmest city) | la ciudad más cálida | la + ciudad + más + cálida
+Es ___ de África. (the driest desert) | el desierto más seco | el + desierto + más + seco
+Son ___ de la costa. (the coldest beaches) | las playas más frías | 여성 복수 → las … frías | Feminine plural: las … frías
+Es ___ de Europa. (the coldest mountain) | la montaña más fría | la + montaña + más + fría
+Son ___ del este. (the driest forests) | los bosques más secos | 남성 복수 → los … secos | Masculine plural: los … secos
+Es el lago más frío ___ norte. | del / de / en el / de la | de + el norte = del
+Son las islas más tropicales ___ Pacífico. | del / de / en / de la | de + el Pacífico = del
+Es ___ volcán más turístico de Chile. | el / la / los / las | volcán은 남성 단수 | volcán is masculine singular
+Es la costa ___ seca de América. | más / muy / mucho / mucha | 최상급 → más | Superlative: más
+the most important product in Chile = ___ | el producto más importante de Chile / el más producto importante de Chile / el producto más importante en Chile / el producto muy importante de Chile | 관사 + 명사 + más + 형용사 + de | article + noun + más + adjective + de
+Son los pueblos más históricos ___ la península. | de / del / en / a | 최상급 뒤에는 de | Use de after a superlative
+Son ___ cataratas más turísticas de América. | las / los / la / el | 여성 복수 → las | Feminine plural: las`,
     'g3-ask': `
 ¿___ es la moneda de Japón? — El yen. | Cuál / Qué / Cómo / Dónde | 하나를 고르는 답 → cuál | One answer: cuál
 ¿___ lenguas hablas? — Inglés y coreano. | Qué / Cuál / Cómo / Dónde | qué + 명사 | qué + noun
 ¿___ está Bolivia? — En América del Sur. | Dónde / Qué / Cuál / Cómo | 장소 → dónde | Location: dónde
-¿___ habitantes hay? — Un millón. | Cuántos / Cuántas / Cuáles / Cuánto | habitantes: 남성 복수 → cuántos | habitantes, masculine plural: cuántos
+¿___ pueblos hay en la isla? — Diez. | Cuántos / Cuántas / Cuáles / Cuánto | pueblos: 남성 복수 → cuántos | pueblos, masculine plural: cuántos
 ¿___ montañas hay en la isla? — Dos. | Cuántas / Cuántos / Cuál / Cómo | montañas는 여성 → cuántas | montañas is feminine: cuántas
-¿___ son las playas? — Son muy grandes. | Cómo / Cuáles / Qué / Cuántas | 어떤지 → cómo | Description: cómo
+¿___ son las playas? — Son muy cálidas. | Cómo / Cuáles / Qué / Cuántas | 어떤지 → cómo | Description: cómo
 ¿___ son las lenguas oficiales de Paraguay? — El español y el guaraní. | Cuáles / Cuál / Qué / Cómo | 답이 여럿 → cuáles | Several answers: cuáles
-¿___ es un volcán? — Es una montaña de fuego. | Qué / Cuál / Cómo / Dónde | 정의 → qué | Definition: qué
+¿___ es un volcán? — Es una montaña. | Qué / Cuál / Cómo / Dónde | 정의 → qué | Definition: qué
 ¿___ es la capital de Chile? — Santiago. | Cuál / Qué / Cómo / Cuáles | 하나를 고르는 답 → cuál | One answer: cuál
 ¿___ islas hay? — Siete. | cuántas | islas는 여성 복수 → cuántas | islas is feminine plural: cuántas
-¿___ está el océano Índico? — Entre África y Oceanía. | dónde | 장소 → dónde | Location: dónde
-¿___ es el clima de tu país? — Es templado. | cómo | 어떤지 → cómo | Description: cómo`,
+¿___ está el océano Índico? — Al este de África. | dónde | 장소 → dónde | Location: dónde
+¿___ es el clima de tu ciudad? — Es templado. | cómo | 어떤지 → cómo | Description: cómo`,
 
     /* ---------- Spanish 1 · 4과 ---------- */
     'g4-price': `
@@ -160,7 +161,7 @@ the red T-shirt = ___ | la camiseta roja / la roja camiseta / la camiseta rojo /
 ___ botas son elegantes. | Estas / Estos / Esta / Esto | 여성 복수 → estas | Feminine plural: estas
 ___ cinturón es barato. | Este / Esta / Esto / Estos | 남성 단수 → este | Masculine singular: este
 ___ zapatos son modernos. | Estos / Estas / Este / Esto | 남성 복수 → estos | Masculine plural: estos
-Me gusta ___ pulsera. | esta / este / esto / estas | 여성 단수 → esta | Feminine singular: esta
+Yo prefiero ___ pulsera. | esta / este / esto / estas | 여성 단수 → esta | Feminine singular: esta
 ¿Cuánto cuesta ___ bolso? | este / esto / esta / estos | 남성 단수 → este | Masculine singular: este
 ¿Cuánto cuestan ___ pantalones? | estos / estas / este / esto | 남성 복수 → estos | Masculine plural: estos
 ¿La camisa? Prefiero ___. | esta / este / esto / estas | camisa는 여성 단수 → esta | camisa is feminine singular: esta
@@ -187,83 +188,83 @@ Tú ___ que comprar un abrigo. (tener) | tienes | tú → tienes
 Nosotros ___ que estudiar. (tener) | tenemos | nosotros → tenemos
 Ellos ___ que ir al mercado. (tener) | tienen | ellos → tienen
 Yo ___ las botas marrones. (preferir) | prefiero | yo → prefiero
-Mis padres ___ viajar en verano. (preferir) | prefieren | ellos → prefieren
+Mis amigos ___ viajar en verano. (preferir) | prefieren | ellos → prefieren
 ¿Vosotros ___ el azul? (preferir) | preferís | vosotros는 어간이 안 바뀜 | No stem change with vosotros
 Yo ___ a un hotel. (ir) | voy | yo → voy
 Tú ___ a la playa. (ir) | vas | tú → vas
 Vosotros ___ al gimnasio. (ir) | vais | vosotros → vais
 Marta ___ de viaje. (ir) | va | ella → va
-Mañana tengo que ___ a la universidad. | ir / voy / va / vas | tener que + 동사 원형 | tener que + infinitive
+Tengo que ___ a la universidad. | ir / voy / va / vas | tener que + 동사 원형 | tener que + infinitive
 Tienes ___ comprar un gorro. | que / de / a / para | tener que + 동사 원형 | tener que + infinitive
-Hoy vamos ___ gimnasio. | al / a la / de / a | el gimnasio: a + el = al
+Nosotros vamos ___ gimnasio. | al / a la / de / a | el gimnasio: a + el = al
 Vamos ___ tienda de zapatos. | a una / al / de / a un | tienda는 여성 → a una | tienda is feminine: a una`,
     'g4-shop': `
 — ___ — Quería una falda. | ¿Qué desea? / ¿Algo más? / ¿Cuánto cuesta? / Aquí tiene. | 점원의 첫 질문 → ¿Qué desea? | The clerk's first question: ¿Qué desea?
 — ___ — Cuarenta euros. | ¿Cuánto cuesta? / ¿Qué desea? / ¿Algo más? / ¿De qué color es? | 가격 묻기 → ¿Cuánto cuesta? | Asking the price: ¿Cuánto cuesta?
-— Me llevo el gorro. — ___ — No, gracias. | ¿Algo más? / Aquí tiene. / ¿Cuánto cuesta? / Es un poco caro. | 더 필요한 것 → ¿Algo más? | Anything else: ¿Algo más?
+— Me llevo el gorro. — ___ — No, gracias. | ¿Algo más? / Aquí tiene. / ¿Cuánto cuesta? / Es muy caro. | 더 필요한 것 → ¿Algo más? | Anything else: ¿Algo más?
 Buenos días. ___ un cinturón negro. | Quería / Quieres / Llevas / Cuesta | 공손한 부탁 → Quería | Polite request: Quería
 Es muy informal. ¿Tiene algo más ___? | elegante / informal / feo / barata | informal의 반대 → elegante | The opposite of informal: elegante
 ¿De qué color ___ la bufanda? — Es gris. | es / son / está / hay | 단수 → es | Singular: es
-En invierno mi hermana ___ bufanda. | lleva / llevas / llevo / llevan | ella → lleva
+En invierno mi profesora ___ bufanda. | lleva / llevas / llevo / llevan | ella → lleva
 I'm wearing jeans. = ___ | Llevo vaqueros. / Me llevo unos vaqueros. / Quería unos vaqueros. / ¿Tiene vaqueros? | 입고 있다 → llevar | To wear: llevar
-Hoy yo ___ unas zapatillas blancas. (llevar) | llevo | yo → llevo
+Yo ___ unas zapatillas blancas. (llevar) | llevo | yo → llevo
 Nosotros ___ camisetas azules. (llevar) | llevamos | nosotros → llevamos
 ¿Tú ___ gafas? (llevar) | llevas | tú → llevas
-¿Vosotros ___ abrigo hoy? (llevar) | lleváis | vosotros → lleváis
+¿Vosotros ___ abrigo? (llevar) | lleváis | vosotros → lleváis
 Es bonita y barata. ___ esta falda. (I'll take) | me llevo | 사기로 정할 때 → Me llevo | Deciding to buy: Me llevo`,
 
     /* ---------- Spanish 2 · 2과 ---------- */
     'b2-pret': `
 Yo ___ en Busan. (nacer) | nací | yo, -er → -í
 Nosotros ___ un verano en Londres. (pasar) | pasamos | nosotros, -ar → -amos
-Mis tíos ___ de ciudad en 2019. (cambiar) | cambiaron | ellos, -ar → -aron
+Mis padres ___ de ciudad en 2019. (cambiar) | cambiaron | ellos, -ar → -aron
 El actor ___ un premio. (recibir) | recibió | él, -ir → -ió
 Vosotros ___ una canción. (escribir) | escribisteis | vosotros, -ir → -isteis
-¿Tú ___ a mucha gente en la fiesta? (conocer) | conociste | tú, -er → -iste
+¿Tú ___ a mucha gente en el concierto? (conocer) | conociste | tú, -er → -iste
 Ella ___ en casa todo el día. (estar) | estuvo | estar → estuv-
 ¿Tú ___ en Perú el verano pasado? (estar) | estuviste | estar → estuv-
 Ellos ___ a Cuba en enero. (ir) | fueron | ir → fueron
-Mi primo ___ director de cine. (ser) | fue | ser → fue
+Mi abuelo ___ director de cine. (ser) | fue | ser → fue
 El lunes yo ___ al tenis. (jugar) | jugué | -gar → -gué
-Yo ___ mi primera novela en 2020. (publicar) | publiqué | -car → -qué
+Yo ___ trabajo en 2020. (buscar) | busqué | -car → -qué
 Ayer Ana ___ su trabajo. | dejó / deja / dejé / dejaron | ella, -ar → -ó
 ¿___ en Argentina? — Sí, estuve en 2022. | Has estado / Estuvo / Estás / Fuiste | 경험을 물을 때 → ¿Has estado…? | Ask about experience with ¿Has estado…?`,
     'b2-fue': `
 Mis amigos ___ en la playa todo el día. | estuvieron / fueron / hicieron / tuvieron | 장소에 있었음 → estuvieron | Being in a place: estuvieron
-Picasso ___ un pintor español. | fue / estuvo / tuvo / hizo | 누구였는지 → ser → fue | Who he was: ser → fue
+Buñuel ___ un director español. | fue / estuvo / tuvo / hizo | 누구였는지 → ser → fue | Who he was: ser → fue
 El lunes nosotros ___ al teatro. | fuimos / estuvimos / fueron / hicimos | 목적지 → ir → fuimos | A destination: ir → fuimos
-La semana pasada Luis ___ enfermo. | estuvo / fue / hizo / hubo | 상태 → estar → estuvo | A state: estar → estuvo
+La semana pasada Luis ___ en Sevilla. | estuvo / fue / hizo / hubo | 장소 → estar → estuvo | Location: estar → estuvo
 ¿Cuándo ___ tú a Roma? | fuiste / estuviste / fue / fuisteis | tú + ir → fuiste
-En 2018 empecé ___ estudiar piano. | a / de / en / por | empezar a + 동사 원형 | empezar a + infinitive
+En 2018 empecé ___ estudiar música. | a / de / en / por | empezar a + 동사 원형 | empezar a + infinitive
 María empezó ___ en un banco. | a trabajar / trabajar / de trabajar / trabaja | empezar a + 동사 원형 | empezar a + infinitive
-Mis primos ___ a Madrid en tren. (ir) | fueron | ir → fueron
+Mis amigos ___ a Madrid en tren. (ir) | fueron | ir → fueron
 Ella ___ la primera presidenta. (ser) | fue | ser → fue
 Yo ___ en casa toda la tarde. (estar) | estuve | estar → estuve
-A las once Pablo ___ de la fiesta. (left) | se fue | 떠나다 → irse → se fue | To leave: irse → se fue
-La película era mala y nosotros ___ del cine. (left) | nos fuimos | irse → nos fuimos`,
+A las once Pablo ___ del concierto. (left) | se fue | 떠나다 → irse → se fue | To leave: irse → se fue
+La película era aburrida y nosotros ___ del cine. (left) | nos fuimos | irse → nos fuimos`,
     'b2-irr': `
-Anoche yo ___ la cena. (hacer) | hice | hacer → hic-
+Anoche yo ___ la cama. (hacer) | hice | hacer → hic-
 Nosotros ___ en autobús. (venir) | vinimos | venir → vin-
 Ellos no ___ dormir. (poder) | pudieron | poder → pud-
 La actriz ___ un premio en 2012. (obtener) | obtuvo | obtener → obtuv-
-¿Vosotros ___ la verdad? (decir) | dijisteis | decir → dij-
+¿Vosotros ___ los nombres? (decir) | dijisteis | decir → dij-
 Tú ___ mucho éxito. (tener) | tuviste | tener → tuv-
-Mi madre ___ las flores en la mesa. (poner) | puso | poner → pus-
-Ellos ___ la noticia ayer. (saber) | supieron | saber → sup-
+Mi madre ___ los platos en la mesa. (poner) | puso | poner → pus-
+Ellos ___ mi nombre ayer. (saber) | supieron | saber → sup-
 Los chicos no ___ salir. (querer) | quisieron | querer → quis-
-Ayer ___ dos accidentes. | hubo / hubieron / hay / fueron | 복수여도 hubo | Always hubo, even with a plural
+Ayer ___ dos conciertos. | hubo / hubieron / hay / fueron | 복수여도 hubo | Always hubo, even with a plural
 ¿Qué ___ tú ayer? | hiciste / hizo / hice / haciste | tú → hiciste
 Mis padres me ___ que no. | dijeron / dijieron / decieron / dicieron | dijeron (i 없음) | dijeron (no i)
 Pablo ___ a mi casa el domingo. | vino / venió / vine / vinió | él → vino (악센트 없음) | él → vino (no accent)`,
     'b2-when': `
 Mi abuelo murió ___ cinco años. (ago) | hace | …전에 → hace + 시간 | …ago: hace + time
 El verano ___ fuimos a Cuba. (last) | pasado | verano는 남성 → pasado | verano is masculine: pasado
-Las vacaciones ___ estuve en México. (last) | pasadas | 여성 복수 → pasadas | Feminine plural: pasadas
+Las dos semanas ___ estuve en México. (last) | pasadas | 여성 복수 → pasadas | Feminine plural: pasadas
 Nací ___ 12 de julio. | el / en / a / hace | 날짜 앞 → el | Before a date: el
 Nos mudamos ___ marzo. | en / el / a / hace | 달 앞 → en | Before a month: en
 Se casaron ___ primavera. | en / el / hace / a | 계절 앞 → en | Before a season: en
 La película se estrenó ___ viernes. | el / en / a / hace | 요일 앞 → el | Before a day: el
-Terminé la carrera ___ un mes. | hace / desde / durante / el | …전에 → hace | …ago: hace
+Dejé el trabajo ___ un mes. | hace / desde / durante / el | …전에 → hace | …ago: hace
 Me mudé en mayo y al mes ___ encontré trabajo. (next) | siguiente | 그다음 → siguiente | Next: siguiente
 Se conocieron en 2010. Un año más ___ se casaron. (later) | tarde | …뒤에 → más tarde | …later: más tarde
 Ganó una medalla ___ 2016. | en / el / hace / a | 해 앞 → en | Before a year: en
@@ -272,14 +273,14 @@ La película salió en 2001. Dos años ___ ganó un premio. | después / hace / 
 Estuvieron casados ___ veinte años, pero se divorciaron. | durante / desde / hasta / desde hace | 끝난 기간 → durante | Finished period: durante
 Vive en Madrid ___ 2019. | desde / desde hace / hace / durante | 시작점 → desde | Starting point: desde
 Toco la guitarra ___ mucho tiempo. (for … now) | desde hace | 지금까지의 기간 → desde hace | Time up to now: desde hace
-Somos amigos ___ la escuela primaria. | desde / desde hace / hace / durante | 시작점 → desde | Starting point: desde
+Somos amigos ___ la escuela. | desde / desde hace / hace / durante | 시작점 → desde | Starting point: desde
 Te esperé ___ las once. (until) | hasta | 끝점 → hasta | End point: hasta
 El curso fue de enero ___ junio. | a / en / desde / por | de … a …
 Estudió en Boston ___ 2010 a 2014. | de / durante / hace / hasta | de … a …
 Vivió en París desde 1990 ___ 1995. | hasta / hace / durante / desde | desde … hasta …
 Se casaron ___ diez años. | hace / desde / hasta / desde hace | 10년 전에 결혼함 → hace | They married ten years ago: hace
 ¿___ cuándo estudias español? — Desde septiembre. | Desde / Hasta / Durante / Hace | 시작점을 물음 → desde cuándo | Asking the starting point: desde cuándo
-No fumo ___ tres años. | desde hace / desde / hasta / de | 지금까지의 기간 → desde hace | Time up to now: desde hace
+No bailo ___ tres años. | desde hace / desde / hasta / de | 지금까지의 기간 → desde hace | Time up to now: desde hace
 Trabajé en el cine ___ diez años. Ahora soy profesor. (for) | durante | 끝난 기간 → durante | Finished period: durante`,
 
     /* ---------- Spanish 2 · 3과 ---------- */
@@ -287,27 +288,27 @@ Trabajé en el cine ___ diez años. Ahora soy profesor. (for) | durante | 끝난
 Mi hermana ___ los ojos claros. | tiene / es / está / mide | 눈 → tiene | Eyes: tiene
 Mi padre ___ gafas. | lleva / es / está / pesa | 안경 → lleva | Glasses: lleva
 Luis ___ 80 kilos. | pesa / mide / tiene / es | 몸무게 → pesa | Weight: pesa
-Mi tía ___ casada. | está / tiene / lleva / mide | 결혼 여부 → está | Marital status: está
+Mi hermana ___ casada. | está / tiene / lleva / mide | 결혼 여부 → está | Marital status: está
 ¿Cuánto ___ tú? — 1,75 m. | mides / pesas / llevas / eres | 키 → medir | Height: medir
 Ana y Eva ___ pelirrojas. | son / tienen / llevan / miden | 특징 → son | What they are like: son
 Mis hermanos son ___. (moreno) | morenos | 남성 복수 → morenos | Masculine plural: morenos
-Mi prima está ___. (soltero) | soltera | 여성 단수 → soltera | Feminine singular: soltera
+Mi amiga está ___. (soltero) | soltera | 여성 단수 → soltera | Feminine singular: soltera
 Mi madre tiene el pelo ___. (corto) | corto | el pelo에 맞춤 → corto | It matches el pelo: corto
 Pedro tiene los ojos ___. (oscuro) | oscuros | 복수 → oscuros | Plural: oscuros
 Mis abuelas son ___. (bajo) | bajas | 여성 복수 → bajas | Feminine plural: bajas
-Mi tío tiene la barba ___. (largo) | larga | la barba에 맞춤 → larga | It matches la barba: larga`,
+Mi abuelo tiene la barba ___. (largo) | larga | la barba에 맞춤 → larga | It matches la barba: larga`,
     'b3-dem': `
-¿Quién es ___ señora de ahí? | esa | ahí + 여성 단수 → esa | ahí + feminine singular: esa
-___ chicas de aquí son mis primas. | estas | aquí + 여성 복수 → estas | aquí + feminine plural: estas
-___ chico de allí es mi primo. | aquel | allí + 남성 단수 → aquel | allí + masculine singular: aquel
-¿Quiénes son ___ señores de ahí? | esos | ahí + 남성 복수 → esos | ahí + masculine plural: esos
-___ niños de aquí son mis sobrinos. | estos | aquí + 남성 복수 → estos | aquí + masculine plural: estos
-___ mujer de allí es mi tía. | aquella | allí + 여성 단수 → aquella | allí + feminine singular: aquella
+¿Quién es ___ mujer de ahí? | esa | ahí + 여성 단수 → esa | ahí + feminine singular: esa
+___ chicas de aquí son mis hermanas. | estas | aquí + 여성 복수 → estas | aquí + feminine plural: estas
+___ chico de allí es mi hermano. | aquel | allí + 남성 단수 → aquel | allí + masculine singular: aquel
+¿Quiénes son ___ hombres de ahí? | esos | ahí + 남성 복수 → esos | ahí + masculine plural: esos
+___ chicos de aquí son mis hijos. | estos | aquí + 남성 복수 → estos | aquí + masculine plural: estos
+___ mujer de allí es mi madre. | aquella | allí + 여성 단수 → aquella | allí + feminine singular: aquella
 ___ mujeres de ahí son actrices. | esas | ahí + 여성 복수 → esas | ahí + feminine plural: esas
-___ hombres de allí son mis vecinos. | aquellos | allí + 남성 복수 → aquellos | allí + masculine plural: aquellos
+___ hombres de allí son mis profesores. | aquellos | allí + 남성 복수 → aquellos | allí + masculine plural: aquellos
 ¿Quién es ___ de aquí? — Es mi hija. | esta / este / esa / aquella | aquí + 여성 단수 → esta | aquí + feminine singular: esta
 ¿Quién es ___ de ahí? — Es mi marido. | ese / esa / este / aquel | ahí + 남성 단수 → ese | ahí + masculine singular: ese
-¿Quiénes son ___ de allí? — Son mis sobrinas. | aquellas / aquellos / esas / estas | allí + 여성 복수 → aquellas | allí + feminine plural: aquellas
+¿Quiénes son ___ de allí? — Son mis hijas. | aquellas / aquellos / esas / estas | allí + 여성 복수 → aquellas | allí + feminine plural: aquellas
 ¿Qué palabra va con «allí»? | aquel / este / ese / esto | allí → aquel`,
     'b3-who': `
 El ___ bigote es mi padre. | del / de / que / de la | de + el bigote = del
@@ -315,7 +316,7 @@ La ___ lleva el vestido rojo es Ana. | que / de / del / de la | 동사 앞 → q
 Los ___ la camisa azul son mis amigos. | de / del / que / de los | 명사 앞 → de | Before a noun: de
 Las ___ cantan son mis hermanas. | que / de / del / de las | 동사 앞 → que | Before a verb: que
 ¿Quién es tu hermano? — ___ está al lado de Eva. | El que / El de / El / La que | 남성 단수 + 동사 → el que | Masculine singular + verb: el que
-¿Quiénes son tus primas? — ___ las gafas de sol. | Las de / Las que / Los de / Las | 여성 복수 + 명사 → las de | Feminine plural + noun: las de
+¿Quiénes son tus hermanas? — ___ las gafas de sol. | Las de / Las que / Los de / Las | 여성 복수 + 명사 → las de | Feminine plural + noun: las de
 ¿Quién es tu profesora? — ___ del vestido negro. | La / El / Las / La que | la profesora → la del vestido negro
 the bald one (a man) = ___ | el calvo | 관사 + 형용사 | Article + adjective
 the red-haired one (a woman) = ___ | la pelirroja | 관사 + 형용사 | Article + adjective
@@ -324,29 +325,29 @@ the one with the glasses (a woman) = ___ | la de las gafas | la + de + las gafas
 the one who is singing (a man) = ___ | el que canta ; el que está cantando | el que + 동사 | el que + verb`,
     'b3-poss': `
 Es un amigo ___. (of mine) | mío | 남성 단수 → mío | Masculine singular: mío
-Son unas primas ___. (of mine) | mías | 여성 복수 → mías | Feminine plural: mías
-Es una vecina ___. (of yours, tú) | tuya | 여성 단수 → tuya | Feminine singular: tuya
+Son unas compañeras ___. (of mine) | mías | 여성 복수 → mías | Feminine plural: mías
+Es una amiga ___. (of yours, tú) | tuya | 여성 단수 → tuya | Feminine singular: tuya
 Son unos compañeros ___. (of yours, tú) | tuyos | 남성 복수 → tuyos | Masculine plural: tuyos
 Son unos amigos ___. (of his) | suyos | 남성 복수 → suyos | Masculine plural: suyos
 Es una profesora ___. (of ours) | nuestra | 여성 단수 → nuestra | Feminine singular: nuestra
 Son unas amigas ___. (of yours, vosotros) | vuestras | 여성 복수 → vuestras | Feminine plural: vuestras
-Es un tío ___. (of theirs) | suyo | 남성 단수 → suyo | Masculine singular: suyo
-Son ___ primos. | mis / míos / mías / mi | 명사 앞, 복수 → mis | Before a plural noun: mis
+Es un compañero ___. (of theirs) | suyo | 남성 단수 → suyo | Masculine singular: suyo
+Son ___ abuelos. | mis / míos / mías / mi | 명사 앞, 복수 → mis | Before a plural noun: mis
 Marta dice: «Es un amigo ___». | mío / mía / mi / míos | 주인이 아니라 amigo에 맞춤 | Match amigo, not the owner
-Es nuestra prima. = Es una prima ___. | nuestra / nuestro / nuestras / nosotras | prima에 맞춤 → nuestra | It matches prima: nuestra
+Es nuestra amiga. = Es una amiga ___. | nuestra / nuestro / nuestras / nosotras | amiga에 맞춤 → nuestra | It matches amiga: nuestra
 ¿Es ___ hermana? | tu / tuya / tuyo / tus | 명사 앞 → tu | Before the noun: tu`,
     'b3-alike': `
 Tú ___ a tu madre. (parecerse) | te pareces | tú → te pareces
 Mi hermano ___ a mi abuelo. (parecerse) | se parece | él → se parece
 Vosotros ___ mucho. (parecerse) | os parecéis | vosotros → os parecéis
 Ellas ___ mucho. (parecerse) | se parecen | ellas → se parecen
-Yo ___ mal con mi vecino. (llevarse) | me llevo | yo → me llevo
+Yo ___ mal con mi compañero. (llevarse) | me llevo | yo → me llevo
 Nosotros ___ muy bien. (llevarse) | nos llevamos | nosotros → nos llevamos
 Elena ___ bien con sus padres. (llevarse) | se lleva | ella → se lleva
-Me llevo bien ___ mis primos. | con / a / en / de | llevarse bien con
+Me llevo bien ___ mis abuelos. | con / a / en / de | llevarse bien con
 Mi madre y yo nos parecemos ___ los ojos. | en / a / con / como | 특징 앞 → en | Before a feature: en
-¿___ quién te pareces? — A mi tía. | A / Con / En / De | parecerse a + 사람 | parecerse a + person
-Mi primo y yo tenemos el ___ pelo. (same) | mismo | pelo는 남성 → mismo | pelo is masculine: mismo
+¿___ quién te pareces? — A mi abuela. | A / Con / En / De | parecerse a + 사람 | parecerse a + person
+Mi hermano y yo tenemos el ___ pelo. (same) | mismo | pelo는 남성 → mismo | pelo is masculine: mismo
 Las hermanas tienen la cara ___. (similar) | parecida | cara는 여성 → parecida | cara is feminine: parecida
 Soy ___ mi padre: alto y moreno. | como / que / parecido / igual | ~같다 → ser como | To be like: ser como`,
     'b3-caer': `
@@ -356,39 +357,39 @@ Sus amigos nos ___ mal. (caer) | caen | 여럿 → caen | Several people: caen
 ¿Qué te ___ mis amigos? (parecer) | parecen | 여럿 → parecen | Several people: parecen
 El profesor nos ___ muy serio. (parecer) | parece | 한 명 → parece | One person: parece
 A mí ___ cae bien Elena. | me / te / se / le | a mí → me
-A ti ___ caen mal mis primos. | te / me / tú / se | a ti → te
+A ti ___ caen mal mis amigos. | te / me / tú / se | a ti → te
 A vosotros ___ cae bien Lucas. | os / nos / les / se | a vosotros → os
-A Juan ___ caen fatal los vecinos. | le / les / se / lo | a Juan → le
+A Juan ___ caen fatal los músicos. | le / les / se / lo | a Juan → le
 A mis padres ___ parece simpática mi novia. | les / le / los / se | a mis padres → les
 I don't like Pablo. (as a person) = ___ | Pablo me cae mal / Me parezco a Pablo / Pablo me lleva mal / Yo caigo mal a Pablo | 내 의견 → me cae mal | My opinion: me cae mal
 I look like Pablo. = ___ | Me parezco a Pablo / Me parece Pablo / Pablo me cae bien / Me llevo a Pablo | 닮다 → parecerse a | To look like: parecerse a`,
 
     /* ---------- Spanish 2 · 4과 ---------- */
     'b4-where': `
-El perro está ___ la silla. (behind) | detrás de | behind → detrás de | behind: detrás de
-La mesa está ___ la ventana. (in front of) | delante de | in front of → delante de | in front of: delante de
+El cojín está ___ la silla. (behind) | detrás de | behind → detrás de | behind: detrás de
+La mesa está ___ la estantería. (in front of) | delante de | in front of → delante de | in front of: delante de
 La lámpara está ___ sofá. (to the right of) | a la derecha del | a la derecha de + el = del
-La ventana está ___ la cama. (to the left of) | a la izquierda de | to the left of → a la izquierda de | to the left of: a la izquierda de
+La silla está ___ la cama. (to the left of) | a la izquierda de | to the left of → a la izquierda de | to the left of: a la izquierda de
 Las sillas están ___ la mesa. (around) | alrededor de | around → alrededor de | around: alrededor de
 La caja está ___ sofá. (under) | debajo del | debajo de + el = debajo del
 Los cojines están ___ sofá. (on top of) | encima del | encima de + el = encima del
 La mesa está ___ salón. (in the middle of) | en el centro del | en el centro de + el = del
-La mesilla está ___ la cama y la puerta. (between) | entre | 둘 사이 → entre … y … | Between two things: entre … y …
-La ducha está detrás ___ puerta. | de la / del / de / a la | la puerta → de la
+La mesilla está ___ la cama y el armario. (between) | entre | 둘 사이 → entre … y … | Between two things: entre … y …
+La ducha está detrás ___ bañera. | de la / del / de / a la | la bañera → de la
 La nevera está delante ___ horno. | del / de la / de / al | de + el horno = del
 ¿Está encima de la cama? — No, está ___. | debajo / debajo de / debajo del / encima de | 뒤에 명사가 없으면 de도 뺌 | With no noun after it, drop de too
-Las llaves están ___ la mesa y la silla. | entre / encima / alrededor / debajo | 둘 사이 → entre … y … | Between two things: entre … y …`,
+Las cajas están ___ la mesa y la silla. | entre / encima / alrededor / debajo | 둘 사이 → entre … y … | Between two things: entre … y …`,
     'b4-like': `
 Me ___ esta cocina. (encantar) | encanta | 하나 → encanta | One thing: encanta
 ¿Te ___ las terrazas? (gustar) | gustan | 여럿 → gustan | Several things: gustan
 A mis padres les ___ el chalé. (gustar) | gusta | 하나 → gusta | One thing: gusta
 Nos ___ las casas luminosas. (encantar) | encantan | 여럿 → encantan | Several things: encantan
-A mí no me ___ limpiar la casa. (gustar) | gusta | 동사 원형 → gusta | Infinitive: gusta
+A mí no me ___ hacer la cama. (gustar) | gusta | 동사 원형 → gusta | Infinitive: gusta
 ¿Tú ___ el campo o la ciudad? (preferir) | prefieres | tú → prefieres
 Nosotros ___ un piso en el centro. (preferir) | preferimos | nosotros는 어간이 안 바뀜 | No stem change with nosotros
 Ella ___ la cama de hierro. (preferir) | prefiere | ella → prefiere
 A Sara ___ encantan los espejos. | le / les / se / la | a Sara → le
-A mis tíos ___ gusta vivir en la costa. | les / le / se / los | a mis tíos → les
+A mis abuelos ___ gusta vivir en la costa. | les / le / se / los | a mis abuelos → les
 Me ___ cocinar y leer en casa. | gusta / gustan / gusto / gustas | 동사 원형이 여럿이어도 gusta | Always gusta with infinitives
 ¿Vosotros ___ un ático o un estudio? | preferís / prefierís / preferéis / prefieren | vosotros → preferís`,
     'b4-mine': `
@@ -396,17 +397,17 @@ Mi sofá es azul. ¿Y ___? (yours, tú) | el tuyo | sofá는 남성 → el tuyo 
 Tus sillas son de madera. ___ son de plástico. (mine) | las mías | 여성 복수 → las mías | Feminine plural: las mías
 Mi cocina es pequeña. ___ es grande. (yours, vosotros) | la vuestra | cocina는 여성 → la vuestra | cocina is feminine: la vuestra
 Vuestro piso es caro. ___ es barato. (ours) | el nuestro | piso는 남성 → el nuestro | piso is masculine: el nuestro
-Mis vecinos son tranquilos. ¿Y ___? (yours, tú) | los tuyos | 남성 복수 → los tuyos | Masculine plural: los tuyos
-Nuestras ventanas son grandes. ___ son pequeñas. (theirs) | las suyas | 여성 복수 → las suyas | Feminine plural: las suyas
+Mis compañeros son tranquilos. ¿Y ___? (yours, tú) | los tuyos | 남성 복수 → los tuyos | Masculine plural: los tuyos
+Nuestras habitaciones son grandes. ___ son pequeñas. (theirs) | las suyas | 여성 복수 → las suyas | Feminine plural: las suyas
 Tu lámpara es de metal y ___ es de papel. (mine) | la mía | lámpara는 여성 → la mía | lámpara is feminine: la mía
 Nuestro garaje es grande. ___ es pequeño. (his) | el suyo | garaje는 남성 → el suyo | garaje is masculine: el suyo
 Mi casa tiene piscina, pero ___ no. | la de Luis / el de Luis / la Luis / las de Luis | casa는 여성 단수 → la de Luis | casa is feminine singular: la de Luis
-Tus muebles son modernos y ___ son antiguos. | los míos / las mías / el mío / míos | 남성 복수 → los míos | Masculine plural: los míos
+Tus sillones son modernos y ___ son antiguos. | los míos / las mías / el mío / míos | 남성 복수 → los míos | Masculine plural: los míos
 Esta terraza es más grande que ___. | la nuestra / el nuestro / nuestra / las nuestras | terraza는 여성 단수 → la nuestra | terraza is feminine singular: la nuestra
 Mis cojines son de tela y ___ son de piel. | los de Eva / las de Eva / el de Eva / los Eva | 남성 복수 → los de Eva | Masculine plural: los de Eva`,
     'b4-more': `
 Tu piso es ___ luminoso que el mío. (less) | menos | less → menos | less: menos
-Aquí hay ___ ruido que en el campo. (more) | más | more → más | more: más
+Aquí hay ___ gente que en el campo. (more) | más | more → más | more: más
 Este barrio es ___ que el otro. (better) | mejor | better → mejor | better: mejor
 Estas sillas son ___ que esas. (better) | mejores | 복수 → mejores | Plural: mejores
 Este piso es ___ que el otro. (worse) | peor | worse → peor | worse: peor
@@ -423,13 +424,13 @@ Tengo ___ sillas como tú. | tantas | 여성 복수 → tantas | Feminine plural
 Tu piso tiene ___ espacio como el mío. | tanto | espacio는 남성 단수 → tanto | espacio is masculine singular: tanto
 Ella tiene ___ cojines como yo. | tantos | 남성 복수 → tantos | Masculine plural: tantos
 En mi casa hay ___ habitaciones como en la tuya. | tantas | 여성 복수 → tantas | Feminine plural: tantas
-Mi sofá es igual de cómodo ___ el tuyo. | que / como / de / tan | igual de + 형용사 + que | igual de + adjective + que
+Mi sofá es igual de bonito ___ el tuyo. | que / como / de / tan | igual de + 형용사 + que | igual de + adjective + que
 Tu barrio es tan ruidoso ___ el mío. | como / que / de / igual | tan … como
 Juan cocina ___ como yo. | tanto / tan / tantos / igual de | 동사 뒤 → tanto (안 바뀜) | After a verb: tanto (never changes)
 Esta mesa es ___ de larga que la otra. | igual / tan / más / tanto | igual de + 형용사 + que | igual de + adjective + que
 La cocina tiene ___ luz como el salón. | tanta / tanto / tan / tantas | luz는 여성 단수 → tanta | luz is feminine singular: tanta
 Los dos pisos cuestan 800 €. Uno es ___ caro como el otro. | tan / tanto / más / igual | 형용사 앞 → tan | Before an adjective: tan
-Mi piso no tiene ___ ventanas como el tuyo. | tantas / tantos / tan / más | 여성 복수 → tantas | Feminine plural: tantas`
+Mi piso no tiene ___ habitaciones como el tuyo. | tantas / tantos / tan / más | 여성 복수 → tantas | Feminine plural: tantas`
   };
 
   /* ================= 단어: 문장 속에서 쓰기 (use). 단어 문제 뒤에 붙음. 객관식만 ================= */
@@ -437,19 +438,19 @@ Mi piso no tiene ___ ventanas como el tuyo. | tantas / tantos / tan / más | 여
     'w2-culture': `
 En Alemania hablan ___. | alemán / francés / ruso / árabe | Alemania = 독일 | Alemania = Germany
 En Egipto hablan ___. | árabe / italiano / ruso / alemán | Egipto = 이집트 | Egipto = Egypt
-Veo muchas películas. Me gusta el ___. | cine / idioma / pueblo / ruso | película = 영화 | película = movie
-Las novelas y los poemas son ___. | literatura / comida / naturaleza / música | la literatura = 문학 | la literatura = literature
-Los ríos y las montañas son parte de la ___. | naturaleza / literatura / música / comida | la naturaleza = 자연 | la naturaleza = nature
-La paella y los tacos son ___. | comida / historia / arte / música | la comida = 음식 | la comida = food
+Veo muchas películas. Quiero ir al ___. | cine / idioma / inglés / ruso | película = 영화 | película = movie
+Leo muchos libros. Quiero estudiar ___. | literatura / comida / naturaleza / música | la literatura = 문학 | la literatura = literature
+Quiero ir de excursión y ver la ___. | naturaleza / literatura / música / comida | la naturaleza = 자연 | la naturaleza = nature
+El cocinero hace la ___. | comida / historia / arte / música | la comida = 음식 | la comida = food
 Madrid y Barcelona son ___. | ciudades / pueblos / idiomas / lenguas | la ciudad = 도시 | la ciudad = city`,
     'w2-free': `
 Quiero ___ a cenar con mi familia. | salir / ver / hacer / jugar | salir a cenar
-Quiero ___ una película en casa. | ver / escuchar / jugar / salir | ver una película
+Quiero ___ una película con mis amigos. | ver / escuchar / jugar / salir | ver una película
 Quiero ___ música. | escuchar / ver / jugar / salir | escuchar música
 Quiero ___ fotos de la ciudad. | hacer / jugar / salir / escuchar | hacer fotos
 Quiero ___ al tenis. | jugar / hacer / ver / visitar | jugar al tenis
-Necesito zapatos. Quiero ir de ___. | compras / excursión / noche / teatro | ir de compras
-Me gusta el arte. Quiero ir a un ___. | museo / fútbol / videojuego / pódcast | ir a un museo
+Quiero ir a muchas tiendas. Quiero ir de ___. | compras / excursión / noche / teatro | ir de compras
+Quiero ver arte. Voy a un ___. | museo / fútbol / videojuego / pódcast | ir a un museo
 Quiero ___ lugares históricos. | visitar / escuchar / jugar / salir | visitar lugares históricos`,
     'w2-class': `
 Quiero ___ ejercicios de gramática. | hacer / hablar / escuchar / visitar | hacer ejercicios
@@ -468,42 +469,42 @@ El peso es la ___ de México. | moneda / población / capital / costa | la moned
 Quito es la ___ de Ecuador. | capital / moneda / selva / península | la capital = 수도 | la capital = capital city
 El Titicaca es un ___. | lago / volcán / desierto / bosque | el lago = 호수 | el lago = lake
 España y Portugal están en una ___. | península / catarata / selva / moneda | la península = 반도 | la península = peninsula
-El ceviche es un ___ de Perú. | plato típico / lugar de interés turístico / clima / volcán | el plato típico = 전통 음식 | el plato típico = typical dish`,
+En este restaurante hay un ___ de Perú. | plato típico / lugar de interés turístico / clima / volcán | el plato típico = 전통 음식 | el plato típico = typical dish`,
     'w3-map': `
 España está en ___. | Europa / Asia / África / Oceanía | Europa = 유럽 | Europa = Europe
 Corea está en ___. | Asia / Europa / América / África | Asia = 아시아 | Asia = Asia
 Australia está en ___. | Oceanía / África / Europa / América | Oceanía = 오세아니아 | Oceanía = Oceania
-El océano ___ está entre América y Europa. | Atlántico / Pacífico / Índico / Asia | el Atlántico = 대서양 | el Atlántico = Atlantic Ocean
+El océano ___ está al oeste de Europa. | Atlántico / Pacífico / Índico / Asia | el Atlántico = 대서양 | el Atlántico = Atlantic Ocean
 Hawái está en el océano ___. | Pacífico / Atlántico / Índico / Europa | el Pacífico = 태평양 | el Pacífico = Pacific Ocean
-El sol sale por el ___. | este / oeste / norte / sur | 해는 동쪽에서 떠요 | The sun rises in the east
-Lo contrario de norte es ___. | sur / este / oeste / noreste | el sur = 남쪽 | el sur = south
-El ___ está entre el norte y el oeste. | noroeste / noreste / suroeste / sureste | norte + oeste = noroeste`,
+Italia está al ___ de España. | este / oeste / norte / sur | el este = 동쪽 | el este = east
+África está al ___ de Europa. | sur / este / oeste / noreste | el sur = 남쪽 | el sur = south
+norte + oeste = ___. | noroeste / noreste / suroeste / sureste | norte + oeste = noroeste`,
     'w3-weather': `
-Hoy no veo el sol. ___ nublado. | Está / Hace / Hay / Es | Está nublado
+No veo el sol. ___ nublado. | Está / Hace / Hay / Es | Está nublado
 En la costa ___ viento. | hace / está / es / son | Hace viento
-¿Vamos a la playa? Hoy ___ sol. | hace / está / es / llueve | Hace sol
-Hoy ___ nubes. | hay / hace / está / es | Hay nubes
-En enero, en España es ___. | invierno / verano / otoño / primavera | enero = 1월 | enero = January
-En julio, en España es ___. | verano / invierno / otoño / primavera | julio = 7월 | julio = July
+¿Vamos a la playa? En la costa ___ sol. | hace / está / es / llueve | Hace sol
+En el norte ___ nubes. | hay / hace / está / es | Hay nubes
+Nieva y hace mucho frío. Es ___. | invierno / verano / otoño / primavera | el invierno = 겨울 | el invierno = winter
+Hace mucho calor y quiero ir a la playa. Es ___. | verano / invierno / otoño / primavera | el verano = 여름 | el verano = summer
 En el desierto no llueve. El clima es ___. | árido / tropical / húmedo / templado | árido = 건조한 | árido = arid
 En la selva llueve mucho y hace calor. El clima es ___. | tropical / árido / seco / frío | tropical = 열대의 | tropical = tropical
-Después del verano viene ___. | el otoño / la primavera / el invierno / el norte | el otoño = 가을 | el otoño = fall`,
+La primavera, el verano, ___ y el invierno. | el otoño / la primavera / el invierno / el norte | el otoño = 가을 | el otoño = fall`,
     'w4-clothes': `
 Hace mucho frío. Necesito un ___. | abrigo / vestido / cinturón / bolso | el abrigo = 코트 | el abrigo = coat
 Hace mucho sol. Necesito unas ___. | gafas de sol / botas / bufandas / faldas | las gafas de sol = 선글라스 | las gafas de sol = sunglasses
-En los pies llevo unos ___. | zapatos / vaqueros / gorros / bolsos | los pies = 발 | los pies = feet
-En la cabeza llevo un ___. | gorro / cinturón / bolso / vestido | la cabeza = 머리 | la cabeza = head
+Las botas y las sandalias son ___. | zapatos / vaqueros / gorros / bolsos | los zapatos = 신발 | los zapatos = shoes
+Hace mucho frío. Llevo una bufanda y un ___. | gorro / cinturón / bolso / vestido | el gorro = 털모자 | el gorro = knit hat
 Para ir a la playa llevo unas ___. | sandalias / botas / chaquetas / bufandas | las sandalias = 샌들 | las sandalias = sandals
-Llevo el móvil y las llaves en el ___. | bolso / gorro / jersey / cinturón | el bolso = 핸드백 | el bolso = handbag
-Para hacer deporte llevo ___. | zapatillas deportivas / sandalias / pulseras / bufandas | zapatillas deportivas = 운동화 | zapatillas deportivas = sneakers`,
+Llevo el móvil y un libro en el ___. | bolso / gorro / jersey / cinturón | el bolso = 핸드백 | el bolso = handbag
+Para ir al gimnasio llevo ___. | zapatillas deportivas / sandalias / pulseras / bufandas | zapatillas deportivas = 운동화 | zapatillas deportivas = sneakers`,
     'w4-desc': `
 La camiseta cuesta 900 €. Es muy ___. | cara / barata / informal / fea | caro/a = 비싼 | caro/a = expensive
-El gorro cuesta solo 5 €. Es muy ___. | barato / caro / largo / clásico | barato/a = 싼 | barato/a = cheap
+El gorro cuesta 5 €. Es muy ___. | barato / caro / largo / clásico | barato/a = 싼 | barato/a = cheap
 En verano llevo camisetas de manga ___. | corta / larga / rayas / cuadros | de manga corta = 반소매 | de manga corta = short-sleeved
-La nieve es ___. | blanca / negra / roja / verde | la nieve = 눈 | la nieve = snow
-Lo contrario de bonito es ___. | feo / barato / moderno / práctico | feo/a = 못생긴 | feo/a = ugly
-Lo contrario de clásico es ___. | moderno / caro / elegante / feo | moderno/a = 현대적인 | moderno/a = modern
-Para una fiesta formal quiero algo ___. | elegante / informal / feo / de tirantes | elegante = 우아한 | elegante = elegant`,
+En invierno nieva y la montaña es ___. | blanca / negra / roja / verde | blanco/a = 흰색의 | blanco/a = white
+El jersey no es bonito. Es ___. | feo / barato / moderno / práctico | feo/a = 못생긴 | feo/a = ugly
+El vestido no es clásico. Es ___. | moderno / caro / elegante / feo | moderno/a = 현대적인 | moderno/a = modern
+Para ir al teatro quiero un vestido ___. | elegante / informal / feo / de tirantes | elegante = 우아한 | elegante = elegant`,
     'w4-num': `
 99 + 1 = ___ | cien / ciento / mil / noventa | 딱 100은 cien | Exactly 100: cien
 100 + 2 = ___ | ciento dos / cien dos / doscientos / ciento doce | 101~199는 ciento | 101 to 199 use ciento
@@ -522,7 +523,7 @@ Mi hija ___ en el hospital en 2018. | nació / se jubiló / se casó / se divorc
 Eva y Juan son padres: tienen dos ___. | hijos / premios / campos / veranos | tener hijos = 아이를 낳다 | tener hijos = to have children
 En la universidad hice muchos ___. | amigos / veranos / países / trabajo | hacer amigos = 친구를 사귀다 | hacer amigos = to make friends`,
     'b2-wins': `
-La nadadora ___ una medalla. | obtuvo / fue / se convirtió / nació | obtener una medalla
+La campeona ___ una medalla. | obtuvo / fue / se convirtió / nació | obtener una medalla
 Argentina ganó el ___ de fútbol en 2022. | Mundial / espacio / éxito / campeón | ganar el Mundial
 Yuri Gagarin fue el primero en ir al ___. | espacio / Mundial / premio / éxito | el espacio = 우주 | el espacio = space
 La película tuvo mucho ___. | éxito / medalla / campeón / elecciones | tener éxito
@@ -532,9 +533,9 @@ Gabriela Mistral recibió el ___ Nobel. | premio / Mundial / éxito / campeón |
     'b2-film': `
 La persona que dirige una película es el ___. | director / actor / guionista / argumento | el director = 감독 | el director = director
 La persona que escribe la historia de una película es el ___. | guionista / actor / productor / documental | el guionista = 각본가 | el guionista = screenwriter
-Dura quince minutos: es un ___. | cortometraje / largometraje / argumento / productor | corto = 짧은 | corto = short
+No es un largometraje: es un ___. | cortometraje / largometraje / argumento / productor | corto = 짧은 | corto = short
 La película está ___ en una novela. | basada / estrenada / protagonizada / filmada | basada en = ~을 바탕으로 한 | basada en = based on
-Vi un ___ sobre los animales de África. | documental / guionista / argumento / productor | el documental = 다큐멘터리 | el documental = documentary
+Vi un ___ sobre la naturaleza de África. | documental / guionista / argumento / productor | el documental = 다큐멘터리 | el documental = documentary
 Penélope Cruz es ___. | actriz / actor / cortometraje / argumento | la actriz = 여자 배우 | la actriz = actress
 La película se ___ en los cines en mayo. | estrenó / actuó / basó / ganó | estrenar = 개봉하다 | estrenar = to release
 La historia que cuenta una película es el ___. | argumento / director / estreno / premio | el argumento = 줄거리 | el argumento = plot`,
@@ -544,7 +545,7 @@ Tiene el pelo rojo: es ___. | pelirroja / rubia / morena / castaña | pelirrojo/
 Mide 1,55 m: no es muy alto, es ___. | bajo / calvo / rubio / guapo | bajo/a = 키가 작은 | bajo/a = short
 Hace mucho deporte: es muy ___. | atlética / calva / castaña / fea | atlético/a = 운동을 잘하는 | atlético/a = athletic
 Su pelo no es liso, es ___. | rizado / calvo / claro / delgado | rizado = 곱슬곱슬한 | rizado = curly
-No es su color natural: lleva el pelo ___. | teñido / largo / liso / corto | teñido = 염색한 | teñido = dyed
+Antes era moreno y ahora es rubio: lleva el pelo ___. | teñido / largo / liso / corto | teñido = 염색한 | teñido = dyed
 Lleva ___ porque no ve bien. | gafas / barba / bigote / perilla | las gafas = 안경 | las gafas = glasses`,
     'b3-love': `
 Sofía no tiene pareja. Está ___. | soltera / casada / novia / seria | estar soltero/a = 미혼이다 | estar soltero/a = to be single
@@ -552,34 +553,34 @@ El marido de Carmen murió. Carmen está ___. | viuda / soltera / divorciada / c
 Mi madre es la ___ de mi padre. | mujer / marido / esposo / novio | la mujer = 아내 | la mujer = wife
 Ana y Luis se casaron ayer. Ahora están ___. | casados / solteros / separados / viudos | estar casado/a = 결혼했다 | estar casado/a = to be married
 Marcos sale ___ Lucía. | con / a / de / en | salir con alguien
-Quiero ___ a alguien especial. | conocer / salir / estar / ser | conocer a alguien
+Quiero ___ a alguien interesante. | conocer / salir / estar / ser | conocer a alguien
 Eva y Raúl ya no son marido y mujer. Están ___. | divorciados / casados / solteras / novios | estar divorciado/a = 이혼했다 | estar divorciado/a = to be divorced`,
     'b4-home': `
-Desde la ventana veo el mar. Es un piso con ___. | vistas / garaje / calefacción / ascensor | con vistas = 전망이 있는 | con vistas = with a view
-Vivo en el octavo piso y subo en ___. | ascensor / calefacción / piscina / terraza | el ascensor = 엘리베이터 | el ascensor = elevator
+Desde la terraza veo el mar. Es un piso con ___. | vistas / garaje / calefacción / ascensor | con vistas = 전망이 있는 | con vistas = with a view
+Vivo en un ático. Para ir a mi piso voy en ___. | ascensor / calefacción / piscina / terraza | el ascensor = 엘리베이터 | el ascensor = elevator
 En verano hace calor y uso el ___. | aire acondicionado / ascensor / chalé / ático | el aire acondicionado = 에어컨 | el aire acondicionado = air conditioning
-En invierno hace frío y necesitamos ___. | calefacción / piscina / terraza / vistas | la calefacción = 난방 | la calefacción = heating
+En invierno hace mucho frío en mi casa porque no hay ___. | calefacción / piscina / terraza / vistas | la calefacción = 난방 | la calefacción = heating
 El salón tiene mucha luz: es muy ___. | luminoso / ruidoso / pequeño / amueblado | luminoso/a = 환한 | luminoso/a = bright
 Hay muchos coches en la calle: es muy ___. | ruidosa / tranquila / luminosa / amueblada | ruidoso/a = 시끄러운 | ruidoso/a = noisy
 El piso tiene cama, mesa, sofá y sillas: está ___. | amueblado / situado / tranquilo / ruidoso | amueblado/a = 가구가 있는 | amueblado/a = furnished
 La terraza da ___ parque. | al / a la / del / en | dar a + el = al
-En verano nadamos en la ___. | piscina / calefacción / cabaña / vivienda | la piscina = 수영장 | la piscina = pool`,
+En verano hace calor y vamos a la ___. | piscina / calefacción / nevera / vivienda | la piscina = 수영장 | la piscina = pool`,
     'b4-rooms': `
 Duermo en la ___. | cama / nevera / silla / ducha | la cama = 침대 | la cama = bed
 La leche está en la ___. | nevera / lavadora / cama / ducha | la nevera = 냉장고 | la nevera = fridge
-Lavo la ropa en la ___. | lavadora / nevera / estantería / cuna | la lavadora = 세탁기 | la lavadora = washing machine
-El bebé duerme en la ___. | cuna / lámpara / nevera / lavadora | la cuna = 아기 침대 | la cuna = crib
+Lavo las camisas en la ___. | lavadora / nevera / estantería / cuna | la lavadora = 세탁기 | la lavadora = washing machine
+Mi hijo de dos meses duerme en la ___. | cuna / lámpara / nevera / lavadora | la cuna = 아기 침대 | la cuna = crib
 El coche está en el ___. | garaje / horno / baño / espejo | el garaje = 차고 | el garaje = garage
 Los libros están en la ___. | estantería / ducha / bañera / nevera | la estantería = 책장 | la estantería = bookcase
 Me miro en el ___. | espejo / horno / sofá / despacho | el espejo = 거울 | el espejo = mirror
 En casa trabajo en el ___. | despacho / váter / horno / espejo | el despacho = 서재 | el despacho = study
 Hago el pan en el ___. | horno / sofá / espejo / coche | el horno = 오븐 | el horno = oven`,
     'b4-made': `
-Las ventanas son de ___. | cristal / papel / cartón / tela | el cristal = 유리 | el cristal = glass
+El espejo es de ___. | cristal / papel / cartón / tela | el cristal = 유리 | el cristal = glass
 Los libros son de ___. | papel / piedra / hierro / cristal | el papel = 종이 | el papel = paper
-La caja de la pizza es de ___. | cartón / mármol / cristal / piel | el cartón = 판지 | el cartón = cardboard
+La caja de los zapatos es de ___. | cartón / mármol / cristal / piel | el cartón = 판지 | el cartón = cardboard
 La camiseta es de ___. | tela / madera / piedra / metal | la tela = 천 | la tela = fabric
-Esta botella de agua es de ___. | plástico / tela / cartón / piel | el plástico = 플라스틱 | el plástico = plastic
+Estos bolígrafos son de ___. | plástico / tela / cartón / piel | el plástico = 플라스틱 | el plástico = plastic
 ¿___ es la mesa? — De madera. | De qué / Qué / Quién / Dónde | 재료를 물을 때 → ¿De qué…? | Asking the material: ¿De qué…?
 El armario es ___ madera. | de / en / con / a | ser de + 재료 | ser de + material`
   };

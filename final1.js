@@ -7,7 +7,7 @@
   const persons = ['yo', 'tú', 'él / ella / usted', 'nosotros/as', 'vosotros/as', 'ellos/as / ustedes'];
   const verbs = {
     hablar: ['to speak', 'hablo', 'hablas', 'habla', 'hablamos', 'habláis', 'hablan'],
-    comprender: ['to understand', 'comprendo', 'comprendes', 'comprende', 'comprendemos', 'comprendéis', 'comprenden'],
+    leer: ['to read', 'leo', 'lees', 'lee', 'leemos', 'leéis', 'leen'],
     escribir: ['to write', 'escribo', 'escribes', 'escribe', 'escribimos', 'escribís', 'escriben'],
     hacer: ['to do, make', 'hago', 'haces', 'hace', 'hacemos', 'hacéis', 'hacen'],
     querer: ['to want', 'quiero', 'quieres', 'quiere', 'queremos', 'queréis', 'quieren'],
@@ -47,13 +47,13 @@
             ['**ir de**: compras, excursión, viaje · **salir a** + 동사 원형 · **salir con** + 사람 · **jugar a / al** + 게임 · **aprender a** + 동사 원형', '**ir de**: compras, excursión, viaje · **salir a** + infinitive · **salir con** + people · **jugar a / al** + game · **aprender a** + infinitive']],
           quiz: [
             ['Quiero ir ___ teatro.', ['a', 'al', 'de', 'con'], 1, 'el teatro: a + el = al', 'el teatro: a + el = al'],
-            ['El domingo quiero ir ___ playa.', ['al', 'de', 'a la', 'a'], 2, 'la playa: a la (줄지 않음)', 'la playa: a la never shortens'],
+            ['Yo quiero ir ___ playa.', ['al', 'de', 'a la', 'a'], 2, 'la playa: a la (줄지 않음)', 'la playa: a la never shortens'],
             ['Quiero salir ___ cenar.', ['a', 'al', 'de', 'con'], 0, 'salir a + 동사 원형', 'salir a + infinitive'],
             ['Salgo ___ mis compañeros de clase.', ['a', 'de', 'al', 'con'], 3, '사람과 함께 → con', 'With people: con'],
-            ['Mis padres van ___ excursión.', ['a', 'de', 'al', 'con'], 1, 'ir de excursión', 'ir de excursión'],
+            ['Mis compañeros van ___ excursión.', ['a', 'de', 'al', 'con'], 1, 'ir de excursión', 'ir de excursión'],
             ['¿Quieres jugar ___ tenis?', ['a', 'de', 'al', 'con'], 2, 'jugar a + el tenis = al', 'jugar a + el tenis = al'],
             ['Quiero aprender ___ bailar.', ['a', 'al', 'de', 'con'], 0, 'aprender a + 동사 원형', 'aprender a + infinitive'],
-            ['Los sábados me gusta salir ___ noche.', ['a', 'con', 'al', 'de'], 3, 'salir de noche', 'salir de noche'],
+            ['Ana quiere salir ___ noche.', ['a', 'con', 'al', 'de'], 3, 'salir de noche', 'salir de noche'],
             ['Hablo español ___ nativos.', ['con', 'de', 'al', 'a la'], 0, '~와 이야기하다 → hablar con', 'To talk with someone: hablar con']
           ] },
         { id: 'g2-art', name: ['성과 관사', 'Gender and articles'],
@@ -77,35 +77,35 @@
           notes: [['-ar, -er, -ir을 떼고 주어에 맞는 어미를 붙여요. hacer는 yo만 **hago**, querer는 nosotros·vosotros 빼고 **e → ie**.', 'Drop -ar, -er or -ir and add the ending. hacer has an irregular yo form, **hago**. querer changes **e → ie** except with nosotros and vosotros.'],
             ['계획: **querer(활용) + 동사 원형**. Quiero **leer**. (Quiero leo ✗)', 'Plans: **conjugated querer + infinitive**. Quiero **leer**. (Quiero leo ✗)'],
             ['**vosotros**와 **ustedes**는 둘 다 "너희/여러분"이에요. vosotros는 스페인에서 친한 사이에 써요.', '**vosotros** and **ustedes** both mean "you" for a group. vosotros is used in Spain with people you know well.']],
-          table: verbTable('hablar', 'comprender', 'escribir', 'hacer', 'querer'),
+          table: verbTable('hablar', 'leer', 'escribir', 'hacer', 'querer'),
           quiz: [
             ['Yo ___ fotos en la playa. (hacer)', 'hago', 'yo → hago (불규칙)', 'yo → hago (irregular)'],
             ['Mis amigos ___ italiano. (hablar)', 'hablan', 'ellos → -an', 'ellos → -an'],
             ['Tú ___ un diario. (escribir)', 'escribes', 'tú → -es', 'tú → -es'],
-            ['Nosotras ___ la pregunta. (comprender)', 'comprendemos', 'nosotras → -emos', 'nosotras → -emos'],
+            ['Nosotras ___ una serie. (ver)', 'vemos', 'nosotras → -emos', 'nosotras → -emos'],
             ['Pablo ___ aprender chino. (querer)', 'quiere', 'él → quiere (e → ie)', 'él → quiere (e → ie)'],
             ['Laura y yo ___ ver una serie. (querer)', 'queremos', 'Laura y yo = nosotros → queremos', 'Laura y yo = nosotros → queremos'],
             ['Vosotros ___ mensajes. (escribir)', 'escribís', 'vosotros, -ir → -ís', 'vosotros, -ir verb → -ís'],
-            ['¿Qué ___ tú los sábados? (hacer)', 'haces', 'tú → haces', 'tú → haces'],
+            ['¿Qué ___ tú con tus amigos? (hacer)', 'haces', 'tú → haces', 'tú → haces'],
             ['Quiero ___ un libro.', ['leo', 'lee', 'leer', 'lees'], 2, 'querer 뒤에는 동사 원형', 'Use the infinitive after querer']
           ] },
         { id: 'g2-why', name: ['por, para, porque', 'por, para, porque'],
           table: { head: [['언제', 'Use'], ['형태', 'Pattern'], ['예문', 'Example']], rows: [
             [['이유', 'Reason'], ['**por** + 명사', '**por** + noun'], 'Estudio español **por** mi familia.'],
             [['목적', 'Purpose'], ['**para** + 동사 원형', '**para** + infinitive'], 'Estudio español **para** hablar con mis amigos.'],
-            [['설명', 'Explanation'], ['**porque** + 활용한 동사', '**porque** + conjugated verb'], 'Estudio español **porque** me gusta la música.']] },
+            [['설명', 'Explanation'], ['**porque** + 활용한 동사', '**porque** + conjugated verb'], 'Estudio español **porque** quiero vivir en España.']] },
           notes: [['질문은 두 단어 **¿por qué?**, 대답은 한 단어 **porque**.', 'The question is two words, **¿por qué?** The answer is one word, **porque**.']],
           quiz: [
-            ['Estudio francés ___ viajar a París.', ['por', 'para', 'porque', 'por qué'], 1, '목적 + 동사 원형 → para', 'Purpose + infinitive: para'],
+            ['Estudio francés ___ vivir en París.', ['por', 'para', 'porque', 'por qué'], 1, '목적 + 동사 원형 → para', 'Purpose + infinitive: para'],
             ['Estudio inglés ___ mi trabajo.', ['por', 'porque', 'por qué', 'que'], 0, '이유 + 명사 → por', 'Reason + noun: por'],
             ['Aprendo español ___ quiero vivir en Chile.', ['para', 'por', 'porque', 'por qué'], 2, '활용한 동사 앞 → porque', 'Before a conjugated verb: porque'],
             ['¿___ estudias alemán?', ['Porque', 'Para', 'Por', 'Por qué'], 3, '"왜?" → ¿Por qué?', '"Why?" is ¿Por qué?'],
             ['Quiero ir a Perú ___ la comida.', ['por', 'para', 'porque', 'por qué'], 0, '이유 + 명사 → por', 'Reason + noun: por'],
-            ['Voy al museo ___ me gusta el arte.', ['para', 'porque', 'por', 'por qué'], 1, '활용한 동사 앞 → porque', 'Before a conjugated verb: porque']
+            ['Voy al museo ___ quiero ver arte.', ['para', 'porque', 'por', 'por qué'], 1, '활용한 동사 앞 → porque', 'Before a conjugated verb: porque']
           ] }
       ], write: [
-        [['이번 주말에 하고 싶은 일 두 가지를 쓰세요. (querer + 동사 원형)', 'Write two things you want to do this weekend. (querer + infinitive)'], 'Este fin de semana quiero ir al cine y salir con mis amigos.'],
-        [['왜 스페인어를 공부하는지 쓰세요.', 'Say why you study Spanish.'], 'Estudio español porque quiero viajar a España.']
+        [['이번 주말에 하고 싶은 일 두 가지를 쓰세요. (querer + 동사 원형)', 'Write two things you want to do this weekend. (querer + infinitive)'], 'Quiero ir al cine y salir con mis amigos.'],
+        [['왜 스페인어를 공부하는지 쓰세요.', 'Say why you study Spanish.'], 'Estudio español porque quiero vivir en España.']
       ] },
 
       /* ================= 3과 ================= */
@@ -122,15 +122,15 @@
         { id: 'g3-be', name: ['hay, estar, ser', 'hay, estar, ser'],
           table: { head: [['무엇을 말할 때', 'To say'], ['동사', 'Verb'], ['예문', 'Example']], rows: [
             [['무엇이 있는지', 'what exists'], '**hay**', '**Hay** un lago.'], [['아는 것이 어디 있는지', 'where a known thing is'], '**está / están**', 'El lago **está** en el este.'],
-            [['무엇인지', 'what it is'], '**es / son**', 'Chile **es** un país.'], [['어떤지', 'what it is like'], '**es / son**', 'Los lagos **son** grandes.']] },
+            [['무엇인지', 'what it is'], '**es / son**', 'Cuba **es** una isla.'], [['어떤지', 'what it is like'], '**es / son**', 'Los lagos **son** fríos.']] },
           notes: [['**hay**는 단수·복수가 같고, 뒤에 el, la, los, las가 오지 않아요: Hay **un** río, hay **dos** ríos.', '**hay** is the same for one or many, and el, la, los, las never follow it: Hay **un** río, hay **dos** ríos.'],
             ['**estar**: estoy, estás, está, estamos, estáis, están', '**estar**: estoy, estás, está, estamos, estáis, están']],
           quiz: [
-            ['En mi país ___ muchas montañas.', ['hay', 'están', 'son', 'está'], 0, '존재 → hay', 'Existence: hay'],
+            ['En Chile ___ muchas montañas.', ['hay', 'están', 'son', 'está'], 0, '존재 → hay', 'Existence: hay'],
             ['El desierto ___ en el norte.', ['hay', 'es', 'está', 'están'], 2, '아는 것의 위치 → está', 'Location of a known place: está'],
             ['Las islas ___ en el Pacífico.', ['son', 'hay', 'está', 'están'], 3, '복수의 위치 → están', 'Plural location: están'],
             ['El clima ___ seco.', ['está', 'es', 'hay', 'son'], 1, '특징 → es', 'What it is like: es'],
-            ['Los bosques ___ muy bonitos.', ['son', 'están', 'hay', 'es'], 0, '복수의 특징 → son', 'Plural description: son'],
+            ['Los bosques ___ muy húmedos.', ['son', 'están', 'hay', 'es'], 0, '복수의 특징 → son', 'Plural description: son'],
             ['Bogotá ___ la capital de Colombia.', ['está', 'hay', 'es', 'son'], 2, '무엇인지 → es', 'What it is: es'],
             ['¿___ un volcán en la isla?', ['Está', 'Es', 'Son', 'Hay'], 3, 'un volcán: 있는지 → hay', 'un volcán: does one exist? → hay'],
             ['Nosotros ___ en la costa. (estar)', 'estamos', 'nosotros → estamos', 'nosotros → estamos'],
@@ -138,26 +138,27 @@
           ] },
         { id: 'g3-muy', name: ['muy와 mucho', 'muy and mucho'],
           table: { head: [['형태', 'Pattern'], ['예문', 'Example']], rows: [
-            [['**muy** + 형용사', '**muy** + adjective'], 'El lago es **muy** grande.'], [['**mucho/a/os/as** + 명사', '**mucho/a/os/as** + noun'], '**mucho** viento, **mucha** comida, **muchos** lagos, **muchas** playas'],
+            [['**muy** + 형용사', '**muy** + adjective'], 'El lago es **muy** frío.'], [['**mucho/a/os/as** + 명사', '**mucho/a/os/as** + noun'], '**mucho** viento, **mucha** comida, **muchos** lagos, **muchas** playas'],
             [['동사 + **mucho**', 'verb + **mucho**'], 'Nieva **mucho**.']] },
           notes: [['muy는 절대 바뀌지 않아요. mucho는 명사에 맞추지만, 동사 뒤에서는 그대로예요.', 'muy never changes. mucho matches a noun, but stays the same after a verb.']],
           quiz: [
             ['Hay ___ islas.', ['muy', 'mucho', 'muchas', 'muchos'], 2, '여성 복수 → muchas', 'Feminine plural: muchas'],
-            ['El río es ___ largo.', ['mucho', 'muy', 'mucha', 'muchos'], 1, '형용사 앞 → muy', 'Before an adjective: muy'],
+            ['El lago es ___ frío.', ['mucho', 'muy', 'mucha', 'muchos'], 1, '형용사 앞 → muy', 'Before an adjective: muy'],
             ['En otoño llueve ___.', ['mucho', 'muy', 'mucha', 'muchos'], 0, '동사 뒤 → mucho', 'After a verb: mucho'],
-            ['Hay ___ gente en la playa.', ['muy', 'mucho', 'muchas', 'mucha'], 3, 'gente는 여성 단수 → mucha', 'gente is feminine singular: mucha'],
+            ['Hay ___ música en la playa.', ['muy', 'mucho', 'muchas', 'mucha'], 3, 'música는 여성 단수 → mucha', 'música is feminine singular: mucha'],
             ['Hay ___ volcanes.', ['muchas', 'muchos', 'muy', 'mucho'], 1, '남성 복수 → muchos', 'Masculine plural: muchos'],
-            ['Las playas son ___ bonitas.', ['muchas', 'mucho', 'muy', 'mucha'], 2, '형용사 앞 → muy (안 바뀜)', 'Before an adjective: muy (never changes)'],
+            ['Las playas son ___ cálidas.', ['muchas', 'mucho', 'muy', 'mucha'], 2, '형용사 앞 → muy (안 바뀜)', 'Before an adjective: muy (never changes)'],
             ['En verano hace ___ calor.', ['mucho', 'muy', 'mucha', 'muchos'], 0, 'calor는 남성 명사 → mucho', 'calor is a masculine noun: mucho']
           ] },
         { id: 'g3-sup', name: ['최상급', 'The superlative'],
-          notes: [['**el / la / los / las + 명사 + más + 형용사 + de**: Es **el lago más grande de** la isla. 영어 "in"이지만 스페인어는 **de**예요.', '**el / la / los / las + noun + más + adjective + de**: Es **el lago más grande de** la isla. English says "in", Spanish says **de**.'], ['de + el = **del**: el río más largo **del** país', 'de + el = **del**: el río más largo **del** país']],
+          rev: 'b', // 문제를 모두 바꿨으므로 예전에 맞힌 기록과 섞이지 않게 함
+          notes: [['**el / la / los / las + 명사 + más + 형용사 + de**: Es **el lago más frío de** la isla. 영어 "in"이지만 스페인어는 **de**예요.', '**el / la / los / las + noun + más + adjective + de**: Es **el lago más frío de** la isla. English says "in", Spanish says **de**.'], ['de + el = **del**: el desierto más seco **del** norte', 'de + el = **del**: el desierto más seco **del** norte']],
           quiz: [
-            ['Es ___ de la isla. (the biggest beach)', 'la playa más grande', 'la + playa + más + grande', 'la + playa + más + grande'],
-            ['Es ___ del país. (the longest river)', 'el río más largo', 'el + río + más + largo', 'el + río + más + largo'],
-            ['Son ___ del mundo. (the highest mountains)', 'las montañas más altas', '여성 복수 → las … altas', 'Feminine plural: las … altas'],
-            ['Es el volcán más alto ___ la isla.', ['en', 'de', 'del', 'que'], 1, '최상급 뒤에는 de', 'Use de after a superlative'],
-            ['Es la ciudad ___ bonita del país.', ['muy', 'mucha', 'más', 'mucho'], 2, '최상급 → más', 'Superlative: más']
+            ['Es ___ de la isla. (the coldest lake)', 'el lago más frío', 'el + lago + más + frío', 'el + lago + más + frío'],
+            ['Es ___ del norte. (the driest island)', 'la isla más seca', 'la + isla + más + seca', 'la + isla + más + seca'],
+            ['Son ___ de América. (the most humid rainforests)', 'las selvas más húmedas', '여성 복수 → las … húmedas', 'Feminine plural: las … húmedas'],
+            ['Es el pueblo más típico ___ la isla.', ['en', 'de', 'del', 'a'], 1, '최상급 뒤에는 de', 'Use de after a superlative'],
+            ['Es la ciudad ___ histórica del sur.', ['muy', 'mucha', 'más', 'mucho'], 2, '최상급 → más', 'Superlative: más']
           ] },
         { id: 'g3-ask', name: ['의문사', 'Question words'],
           table: { head: [['묻는 것', 'Ask about'], ['질문', 'Question'], ['대답', 'Answer']], rows: [
@@ -171,7 +172,7 @@
             ['¿___ es el clima? — Es húmedo.', ['Cuál', 'Qué', 'Dónde', 'Cómo'], 3, '어떤지 → cómo', 'Description: cómo'],
             ['¿___ es Cancún? — Una ciudad.', ['Qué', 'Cuál', 'Cómo', 'Cuántas'], 0, '정의 → qué', 'Definition: qué'],
             ['¿___ ríos hay? — Dos.', 'cuántos', 'ríos는 남성 복수 → cuántos', 'ríos is masculine plural: cuántos'],
-            ['¿___ son tus lugares favoritos? — La playa y el bosque.', ['Cuál', 'Qué', 'Cuáles', 'Cómo'], 2, '답이 여럿 → cuáles', 'Several answers: cuáles']
+            ['¿___ son los lugares de interés turístico? — La playa y el bosque.', ['Cuál', 'Qué', 'Cuáles', 'Cómo'], 2, '답이 여럿 → cuáles', 'Several answers: cuáles']
           ] }
       ], write: [
         [['상상의 섬을 세 문장으로 소개하세요. (hay, está, es)', 'Describe an imaginary island in three sentences. (hay, está, es)'], 'En la isla hay tres playas. El volcán está en el este. El clima es tropical y llueve mucho.'],
@@ -248,7 +249,7 @@
             ['Yo ___ que comprar un cinturón. (tener)', 'tengo', 'yo → tengo', 'yo → tengo'],
             ['Nosotros ___ el rojo. (preferir)', 'preferimos', 'nosotros는 어간이 안 바뀜', 'No stem change with nosotros'],
             ['¿Tú ___ esta chaqueta? (preferir)', 'prefieres', 'e → ie: prefieres', 'e → ie: prefieres'],
-            ['Mis hermanas ___ de compras. (ir)', 'van', 'ellas → van', 'ellas → van'],
+            ['Mis amigas ___ de compras. (ir)', 'van', 'ellas → van', 'ellas → van'],
             ['Eva y yo ___ al mercado. (ir)', 'vamos', 'Eva y yo = nosotros → vamos', 'Eva y yo = nosotros → vamos'],
             ['Ella ___ que ir a la universidad. (tener)', 'tiene', 'ella → tiene', 'ella → tiene'],
             ['Tengo que ___ un abrigo.', ['compro', 'compra', 'comprar', 'compras'], 2, 'tener que + 동사 원형', 'tener que + infinitive'],
@@ -257,13 +258,13 @@
           ] },
         { id: 'g4-shop', name: ['가게에서, llevar와 llevarse', 'At the store; llevar and llevarse'],
           table: { head: [['스페인어', 'Spanish'], ['뜻', 'English']], rows: [
-            ['**¿Qué desea?**', 'What would you like?'], ['**Quería** una bufanda.', 'I\'d like a scarf.'], ['**¿Cuánto cuesta?**', 'How much does it cost?'], ['Es un poco caro. **¿Tiene algo más barato?**', 'It\'s a bit expensive. Do you have anything cheaper?'],
+            ['**¿Qué desea?**', 'What would you like?'], ['**Quería** una bufanda.', 'I\'d like a scarf.'], ['**¿Cuánto cuesta?**', 'How much does it cost?'], ['Es muy caro. **¿Tiene algo más barato?**', 'It\'s a bit expensive. Do you have anything cheaper?'],
             ['**Me llevo** la verde.', 'I\'ll take the green one.'], ['**¿Algo más?**', 'Anything else?'], ['**Aquí tiene.**', 'Here you are.']] },
           notes: [['**llevar** = 입다 / 가지고 있다: Leo **lleva** gafas. **llevarse** = (사기로) 고르다: **Me llevo** estas.', '**llevar** = to wear or to carry: Leo **lleva** gafas. **llevarse** = to take, when you decide to buy: **Me llevo** estas.']],
           quiz: [
             ['Buenas tardes. ___ unas sandalias. (I\'d like)', 'quería', '가게에서 공손하게 → Quería', 'Polite request in a store: Quería'],
-            ['Perfecto. ___ el azul. (I\'ll take)', 'me llevo', '사기로 정할 때 → Me llevo', 'Deciding to buy: Me llevo'],
-            ['Hoy Marta ___ una falda verde. (llevar)', 'lleva', 'ella → lleva', 'ella → lleva'],
+            ['Gracias. ___ el azul. (I\'ll take)', 'me llevo', '사기로 정할 때 → Me llevo', 'Deciding to buy: Me llevo'],
+            ['Marta ___ una falda verde. (llevar)', 'lleva', 'ella → lleva', 'ella → lleva'],
             ['Leo y Sara ___ vaqueros. (llevar)', 'llevan', 'ellos → llevan', 'ellos → llevan'],
             ['Es muy caro. ¿Tiene algo más ___?', ['caro', 'barato', 'bonita', 'larga'], 1, '더 싼 것 → más barato', 'Something cheaper: más barato'],
             ['— Son veinte euros. — ___.', ['¿Qué desea?', '¿Algo más?', 'Aquí tiene', 'Quería'], 2, '돈을 줄 때 → Aquí tiene', 'Handing over money: Aquí tiene'],
